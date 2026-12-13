@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.3.0] - 2026-12-14
+
+### Added
+
+- Arrange button in the editor toolbar (Ctrl+Alt+L): lays the selected nodes, or the whole graph, out by their
+  links. The flow goes from left to right in columns, few links cross, nodes stand level with what they are linked
+  to, and separate groups and nodes without links get their own rows. It can be undone with Ctrl+Z.
+
 ## [1.2.0] - 2026-12-14
 
 ### Added

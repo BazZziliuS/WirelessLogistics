@@ -234,6 +234,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
             ImGui.openPopup("toolbar_load")
         }
         toolButtonSeparator()
+        if (toolButton(Icons.SITEMAP, EditorLang.text("tool.arrange"), "Ctrl Alt L", enabled = tile.graph.nodes.isNotEmpty())) editor.arrangeAll()
         if (toolButton(Icons.CROSSHAIRS, EditorLang.text("tool.focus"), "F")) editor.focusSelection()
         if (toolButton(Icons.HOME, EditorLang.text("tool.reset_view"), "Home")) editor.resetView()
         if (toolButton(Icons.MAP, EditorLang.text("tool.minimap"), active = editor.showMiniMap)) editor.showMiniMap = !editor.showMiniMap

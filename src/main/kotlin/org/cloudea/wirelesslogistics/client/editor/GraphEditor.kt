@@ -364,6 +364,64 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         pushUpdate(record = false)
     }
 
+    /**
+     * Lays the selected nodes, or the whole graph when nothing is selected, out by their links (see [GraphLayout]):
+     * columns from left to right, each node level with the nodes it is linked to where there is room.
+     */
+    fun arrangeAll() {
+        val selected = selectedNodes.toHashSet()
+        val nodes = graph.nodes.map { it.id }.filter { selected.isEmpty() || it in selected }
+        if (nodes.isEmpty()) return
+        val edges = graph.links.values.mapNotNull { (input, output) ->
+            val to = graph.findByInputId(input)?.parent?.id ?: return@mapNotNull null
+            val from = graph.findByOutputId(output)?.parent?.id ?: return@mapNotNull null
+            from to to
+        }
+        val posX = { id: Int -> ImNodes.getNodeScreenSpacePosX(id) }
+        val posY = { id: Int -> ImNodes.getNodeScreenSpacePosY(id) }
+        val width = { id: Int -> ImNodes.getNodeDimensionsX(id) }
+        val height = { id: Int -> ImNodes.getNodeDimensionsY(id) }
+        val left = nodes.minOf(posX)
+        var top = nodes.minOf(posY)
+        val gap = 24.dp
+        val prev = HashMap<Int, MutableList<Int>>()
+        val next = HashMap<Int, MutableList<Int>>()
+        for ((from, to) in edges) {
+            next.getOrPut(from, ::ArrayList) += to
+            prev.getOrPut(to, ::ArrayList) += from
+        }
+        val y = HashMap<Int, Float>()
+        val center = { id: Int -> y.getValue(id) + height(id) / 2f }
+
+        /** Puts [column] at the wanted heights, in its order, without overlaps **/
+        fun place(column: List<Int>, wanted: (Int) -> Float?) {
+            var bottom = top
+            for (id in column) {
+                val at = maxOf(bottom, wanted(id) ?: bottom)
+                y[id] = at
+                bottom = at + height(id) + gap
+            }
+        }
+
+        for (component in GraphLayout.layout(nodes, edges, posY).map { it.columns }) {
+            // from left to right level with what feeds a node, then the first column level with what it feeds
+            for (column in component) place(column) { id ->
+                prev[id]?.filter { it in y }?.takeIf { it.isNotEmpty() }?.let { from -> from.map(center).average().toFloat() - height(id) / 2f }
+            }
+            place(component.first()) { id ->
+                next[id]?.filter { it in y }?.takeIf { it.isNotEmpty() }?.let { to -> to.map(center).average().toFloat() - height(id) / 2f }
+            }
+            var x = left
+            for (column in component) {
+                for (id in column) ImNodes.setNodeScreenSpacePos(id, x, y.getValue(id))
+                x += column.maxOf(width) + gap * 2f
+            }
+            top = component.flatten().maxOf { y.getValue(it) + height(it) } + gap * 3f
+        }
+        showMessage(EditorLang.count("arranged", nodes.size))
+        pushUpdate()
+    }
+
     fun deleteSelection() {
         val nodes = selectedNodes
         val links = selectedLinks
@@ -449,6 +507,8 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         if (ImGui.isAnyItemActive() || !ImGui.isWindowFocused(ImGuiFocusedFlags.ChildWindows)) return
         if (ImGui.isKeyPressed(GLFW.GLFW_KEY_DELETE) || ImGui.isKeyPressed(GLFW.GLFW_KEY_BACKSPACE)) deleteSelection()
         if (ImGui.isKeyPressed(GLFW.GLFW_KEY_F)) focusSelection()
+        // IDEA's "reformat code"
+        if (ImGui.getIO().keyCtrl && ImGui.getIO().keyAlt && ImGui.isKeyPressed(GLFW.GLFW_KEY_L, false)) arrangeAll()
         if (ImGui.isKeyPressed(GLFW.GLFW_KEY_HOME)) resetView()
         val ctrl = ImGui.getIO().keyCtrl
         if (ctrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_C)) copySelection()

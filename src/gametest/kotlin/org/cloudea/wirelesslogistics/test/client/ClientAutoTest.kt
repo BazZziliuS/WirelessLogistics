@@ -571,6 +571,36 @@ object ClientAutoTest {
                         "${tile.graph.links.size} of ${expected.graph.links.size} links)")
             }
             step(5) { screenshot("15_example_${example.key}") }
+            // scattered at random, the arrange button lays the example out again: no overlaps, links go right
+            step(5) { inFrame {
+                val random = java.util.Random(example.key.hashCode().toLong())
+                val editor = screen!!.editor
+                for (node in tile.graph.nodes) ImNodes.setNodeScreenSpacePos(
+                    node.id,
+                    editor.canvasX + random.nextFloat() * editor.canvasWidth * 0.8f,
+                    editor.canvasY + random.nextFloat() * editor.canvasHeight * 0.8f
+                )
+            } }
+            step(5) { screenshot("16_scattered_${example.key}") }
+            step(5) { inFrame { screen!!.editor.arrangeAll() } }
+            step(10) { inFrame {
+                val rects = tile.graph.nodes.associate { node ->
+                    val x = ImNodes.getNodeScreenSpacePosX(node.id)
+                    val y = ImNodes.getNodeScreenSpacePosY(node.id)
+                    node.id to floatArrayOf(x, y, x + ImNodes.getNodeDimensionsX(node.id), y + ImNodes.getNodeDimensionsY(node.id))
+                }
+                val overlaps = rects.entries.sumOf { (a, ra) ->
+                    rects.entries.count { (b, rb) -> a < b && ra[0] < rb[2] && rb[0] < ra[2] && ra[1] < rb[3] && rb[1] < ra[3] }
+                }
+                check(overlaps == 0, "arranged '${example.key}': no nodes overlap ($overlaps)")
+                val backwards = tile.graph.links.values.count { (input, output) ->
+                    val to = tile.graph.findByInputId(input)!!.parent.id
+                    val from = tile.graph.findByOutputId(output)!!.parent.id
+                    rects.getValue(from)[0] >= rects.getValue(to)[0]
+                }
+                check(backwards == 0, "arranged '${example.key}': every link goes to the right ($backwards backwards)")
+            } }
+            step(5) { screenshot("17_arranged_${example.key}") }
         }
         step(5) { inFrame { screen!!.editor.paste(kept, replace = true) } }
         step(20) { check(tile.graph.nodes.size == savedNodes, "the graph is back after the examples") }
