@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.1.0] - 2026-12-13
+
+### Added
+- Refined Storage 2: RS Count, RS Extract, RS Insert and RS Craft nodes, like the ME ones (an id or a #tag, items and fluids)
+- Create: Kinetics node (speed, stress, capacity, overstressed) and Set Speed for a Rotational Speed Controller or a Creative Motor
+- Time & Weather node: time of day, day or night, day number, rain, thunder, moon phase
+- Example graphs in the load menu: a furnace with auto fuel, sorting by tags, the Draconic reactor regulator; laid out by their real sizes
+- Guide: Refined Storage, Create, Time & Weather and the examples; Thermal, Powah and other FE mods work through the existing nodes
+
+### Fixed
+- The client autotest no longer pauses when its window loses focus
+
 ## [1.0.0] - 2026-12-13
 
 ### Added

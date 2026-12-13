@@ -55,6 +55,20 @@ description='''${mod_description}'''
     versionRange="[19.2,)"
     ordering="NONE"
     side="BOTH"
+# Refined Storage network nodes
+[[dependencies.${mod_id}]]
+    modId="refinedstorage"
+    type="optional"
+    versionRange="[2.0,)"
+    ordering="NONE"
+    side="BOTH"
+# Kinetics and Set Speed nodes
+[[dependencies.${mod_id}]]
+    modId="create"
+    type="optional"
+    versionRange="[6.0,)"
+    ordering="NONE"
+    side="BOTH"
 # Peripheral and computer event node
 [[dependencies.${mod_id}]]
     modId="computercraft"

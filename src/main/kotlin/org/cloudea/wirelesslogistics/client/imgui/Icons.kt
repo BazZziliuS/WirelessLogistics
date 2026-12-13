@@ -54,6 +54,9 @@ object Icons {
     const val WARNING = "\uF071"
     const val BOOK = "\uF02D"
     const val COG = "\uF013"
+    const val SERVER = "\uF233"
+    const val CLOUD = "\uF0C2"
+    const val SLIDERS = "\uF1DE"
     const val DATABASE = "\uF1C0"
     const val CALCULATOR = "\uF1EC"
     const val INDUSTRY = "\uF275"
@@ -77,6 +80,8 @@ object Icons {
         "chemicals" -> FLASK
         "logic" -> MICROCHIP
         "me" -> DATABASE
+        "rs" -> SERVER
+        "create" -> COG
         "draconic" -> DIAMOND
         "computers" -> DESKTOP
         "power" -> BOLT

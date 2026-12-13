@@ -328,12 +328,42 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
             if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("load.delete"))
             ImGui.popID()
         }
+        examples()
         ImGui.separator()
         if (ImGui.smallButton(EditorLang.text("load.folder"))) {
             runCatching { java.nio.file.Files.createDirectories(GraphPresets.folder) }
             net.minecraft.Util.getPlatform().openFile(GraphPresets.folder.toFile())
         }
         ImGui.endPopup()
+    }
+
+    /** The ready-made graphs of the guide, under the saved ones: Add or Replace like a saved graph **/
+    private fun examples() {
+        ImGui.separator()
+        ImGui.textDisabled(EditorLang.text("load.examples"))
+        for (example in ExampleGraphs.available) {
+            ImGui.pushID("example_" + example.key)
+            val name = EditorLang.text("example.${example.key}")
+            ImGui.alignTextToFramePadding()
+            ImGui.text(name)
+            if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("example.${example.key}.hint"))
+            ImGui.sameLine(maxOf(160.dp, textWidth(name) + 16.dp))
+            val scale = 1.dp * editor.zoom
+            if (ImGui.smallButton(EditorLang.text("load.add"))) {
+                val (text, columns) = ExampleGraphs.encodeWithColumns(tile, example, scale)
+                editor.pasteExample(text, columns, replace = false)
+                ImGui.closeCurrentPopup()
+            }
+            if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("load.add.hint"))
+            ImGui.sameLine()
+            if (ImGui.smallButton(EditorLang.text("load.replace"))) {
+                val (text, columns) = ExampleGraphs.encodeWithColumns(tile, example, scale)
+                editor.pasteExample(text, columns, replace = true)
+                ImGui.closeCurrentPopup()
+            }
+            if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("load.replace.hint"))
+            ImGui.popID()
+        }
     }
 
     /** Its own window pinned to the bottom edge, so it never depends on how the panels above add up **/

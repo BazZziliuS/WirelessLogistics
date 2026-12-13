@@ -47,8 +47,11 @@ class NodeType<T : Node>(val category: String, private val factory: () -> T) {
  */
 object ModNodes {
     private val types = ArrayList<NodeType<*>>()
+    private val RS get() = org.cloudea.wirelesslogistics.integration.refinedstorage.RsCompat.isLoaded
+    private val CREATE get() = org.cloudea.wirelesslogistics.integration.create.CreateCompat.isLoaded
 
     val BLOCK_LINK = register("world") { BlockNode() }
+    val TIME_WEATHER = register("world") { org.cloudea.wirelesslogistics.graph.node.world.TimeWeatherNode() }
     val EXTRACT_ITEMS = register("items") { ExtractNode() }
     val INSERT_ITEMS = register("items") { InsertNode() }
     val FILTER = register("items") { FilterNode() }
@@ -66,6 +69,16 @@ object ModNodes {
     val ME_EXTRACT: NodeType<Node>? = if (AE2Compat.isLoaded) register("me") { MeNodeFactories.extract() } else null
     val ME_INSERT: NodeType<Node>? = if (AE2Compat.isLoaded) register("me") { MeNodeFactories.insert() } else null
     val ME_CRAFT: NodeType<Node>? = if (AE2Compat.isLoaded) register("me") { MeNodeFactories.craft() } else null
+
+    // Refined Storage 2 networks, only when Refined Storage is installed
+    val RS_COUNT: NodeType<Node>? = if (RS) register("rs") { org.cloudea.wirelesslogistics.integration.refinedstorage.RsNodeFactories.count() } else null
+    val RS_EXTRACT: NodeType<Node>? = if (RS) register("rs") { org.cloudea.wirelesslogistics.integration.refinedstorage.RsNodeFactories.extract() } else null
+    val RS_INSERT: NodeType<Node>? = if (RS) register("rs") { org.cloudea.wirelesslogistics.integration.refinedstorage.RsNodeFactories.insert() } else null
+    val RS_CRAFT: NodeType<Node>? = if (RS) register("rs") { org.cloudea.wirelesslogistics.integration.refinedstorage.RsNodeFactories.craft() } else null
+
+    // Create kinetics, only when Create is installed
+    val KINETICS: NodeType<Node>? = if (CREATE) register("create") { org.cloudea.wirelesslogistics.integration.create.CreateNodeFactories.kinetics() } else null
+    val SET_SPEED: NodeType<Node>? = if (CREATE) register("create") { org.cloudea.wirelesslogistics.integration.create.CreateNodeFactories.setSpeed() } else null
 
     // Draconic Evolution energy (OP), only when Draconic Evolution is installed
     val ENERGY_CORE: NodeType<Node>? = if (org.cloudea.wirelesslogistics.integration.draconic.DraconicCompat.isLoaded)

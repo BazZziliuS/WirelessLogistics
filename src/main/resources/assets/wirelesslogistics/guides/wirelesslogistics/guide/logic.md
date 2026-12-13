@@ -14,6 +14,12 @@ navigation:
   next event: link *a* to the node's own result and `a + 10` grows on every event.
 * **Redstone** reads the signal at a position.
 * **Redstone Output** makes the controller emit a signal (0-15).
+* **Time & Weather** (World) reads the controller's dimension on every event: the time of day in ticks (0 sunrise,
+  6000 noon, 12000 sunset, 18000 midnight), *is day*, the day number, *rain*, *thunder* and the moon phase (0 full
+  moon .. 7). Link *time* to Compare to work only at night: Compare (*time* ≥ 13000).
+
+The **load** button of the editor has ready-made graphs under *Examples*: a furnace with auto fuel, sorting by
+tags, and the reactor regulator below (with Draconic Evolution). Link their Block Links to your blocks.
 
 ## Example: keep a furnace stocked
 

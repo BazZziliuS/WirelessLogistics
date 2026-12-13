@@ -25,15 +25,15 @@ internal object NodeStyle {
     fun icon(key: String?): String = when (key) {
         "block_link" -> Icons.MAP_MARKER
         "redstone" -> Icons.TOGGLE_ON
-        "extract", "extract_power", "extract_fluid", "extract_chemical", "me_extract" -> Icons.SIGN_OUT
-        "insert", "insert_power", "insert_fluid", "insert_chemical", "me_insert" -> Icons.SIGN_IN
-        "me_count" -> Icons.CALCULATOR
+        "extract", "extract_power", "extract_fluid", "extract_chemical", "me_extract", "rs_extract" -> Icons.SIGN_OUT
+        "insert", "insert_power", "insert_fluid", "insert_chemical", "me_insert", "rs_insert" -> Icons.SIGN_IN
+        "me_count", "rs_count" -> Icons.CALCULATOR
         "math" -> Icons.CALCULATOR
         "energy_core" -> Icons.BATTERY
         "move_op" -> Icons.EXCHANGE
         "reactor" -> Icons.SUN
         "reactor_control" -> Icons.POWER_OFF
-        "me_craft" -> Icons.INDUSTRY
+        "me_craft", "rs_craft" -> Icons.INDUSTRY
         "computer_event" -> Icons.PAPER_PLANE
         "filter" -> Icons.FILTER
         "variable" -> Icons.TAG
@@ -41,7 +41,9 @@ internal object NodeStyle {
         "buffer" -> Icons.ARCHIVE
         "function" -> Icons.CODE
         "call" -> Icons.PLAY
-        "sensor" -> Icons.TACHOMETER
+        "sensor", "kinetics" -> Icons.TACHOMETER
+        "set_speed" -> Icons.SLIDERS
+        "time_weather" -> Icons.CLOUD
         "compare" -> Icons.BALANCE
         "redstone_output" -> Icons.LIGHTBULB
         else -> Icons.SITEMAP

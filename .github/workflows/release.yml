@@ -168,6 +168,8 @@ jobs:
             kotlinforforge(required){modrinth:kotlin-for-forge}{curseforge:351264}
             mekanism(optional){modrinth:mekanism}{curseforge:268560}
             ae2(optional){modrinth:ae2}{curseforge:223794}
+            refinedstorage(optional){modrinth:refined-storage}{curseforge:243076}
+            create(optional){modrinth:create}{curseforge:328085}
             computercraft(optional){modrinth:cc-tweaked}{curseforge:282001}
             jade(optional){modrinth:jade}{curseforge:324717}
             jei(optional){modrinth:jei}{curseforge:238222}

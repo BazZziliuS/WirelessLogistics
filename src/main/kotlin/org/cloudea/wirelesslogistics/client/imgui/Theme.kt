@@ -39,6 +39,8 @@ object Theme {
         "chemicals" to 0x7CC47A,
         "logic" to 0xE06C6C,
         "me" to 0x8C7CE0,
+        "rs" to 0x4FA3A0,
+        "create" to 0xC98A4B,
         "draconic" to 0xB45CE6,
         "computers" to 0xC9A15A,
         "power" to 0xE0B04C,

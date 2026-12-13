@@ -185,7 +185,13 @@ repositories {
         content { includeGroup "mezz.jei" }
     }
     maven {
-        name = 'Modrinth (Jade)'
+        // Create's libraries (Ponder, Flywheel), only to compile against them: Create bundles them in its jar
+        name = 'Create'
+        url = 'https://maven.createmod.net'
+        content { includeGroup "net.createmod.ponder"; includeGroup "dev.engine-room.flywheel" }
+    }
+    maven {
+        name = 'Modrinth'
         url = 'https://api.modrinth.com/maven'
         content { includeGroup "maven.modrinth" }
     }
@@ -232,6 +238,12 @@ dependencies {
     implementation "maven.modrinth:draconic-evolution:84xwXpNh"
     implementation "maven.modrinth:brandons-core:56nwe5IX"
     implementation "maven.modrinth:codechicken-lib:vLDGhjNJ"
+    // Refined Storage 2: network nodes (count, extract, insert, autocraft), like the ME nodes
+    implementation "maven.modrinth:refined-storage:lHHiI26k"
+    // Create: a sensor for rotation speed and stress
+    implementation "maven.modrinth:create:UjX6dr61"
+    compileOnly("net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1") { transitive = false }
+    compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-1.21.1:1.0.6") { transitive = false }
     // Jade: what a controller is doing, when looking at it
     implementation "maven.modrinth:jade:15.10.6+neoforge"
     // spark profiler in the dev runs, for the load test and for looking at performance in game (/spark)

@@ -44,6 +44,10 @@ plain text, so you can also send a graph to a friend.
 
 The **save** button stores the whole graph in a file (`config/wirelesslogistics/graphs`), the **load** button
 lists the saved graphs: *Add* puts one next to the current graph, *Replace* swaps the current graph for it.
+Under *Examples* it offers ready-made graphs: a furnace with auto fuel (ores in through the top, coal kept at 16
+through a side, the results out through the bottom), sorting by tags (ingots, gems and the rest each into their
+own chest) and, with Draconic Evolution, the reactor regulator of the Logic page. Their Block Links point
+nowhere: press **Select** in each and click your block.
 
 Whatever is pasted or loaded is checked first: unknown or disabled nodes, broken data, links to pins that do
 not exist or over the server limits refuse the whole paste and nothing changes. Pasted nodes never bring items,

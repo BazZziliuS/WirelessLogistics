@@ -34,7 +34,9 @@ when you break it.
 - 🛡 **Owner permissions**: a controller only works with blocks its owner may use, so claim mods
   (FTB Chunks, Open Parties and Claims, ...) are respected.
 - ⚙️ **Server limits** on nodes, links, range, events and transfer amounts keep servers lag-free and fair.
-- 📖 **In-game guide** (GuideME) in English and Russian, with pictures and ready-made graphs.
+- 📖 **In-game guide** (GuideME) in English and Russian, with pictures, and **ready-made example graphs** in
+  the load menu: a furnace with auto fuel, sorting by tags, a Draconic reactor regulator.
+- 🌦 **Time & Weather** node: do things only at night, while it rains, or once a day.
 
 ![Linked blocks highlighted in the world](https://raw.githubusercontent.com/BazZziliuS/WirelessLogistics/main/docs/images/show_in_world.png)
 
@@ -46,6 +48,8 @@ All of them are optional: each one turns itself on when its mod is installed.
 |-----|------|
 | **Mekanism** | Chemical nodes for gases, infusion types, pigments and slurries |
 | **Applied Energistics 2** | ME nodes: count, extract, insert and autocraft by ID or tag; the item search lists what the network holds and can craft |
+| **Refined Storage 2** | RS nodes: count, extract, insert and autocraft by ID or tag |
+| **Create** | Kinetics (speed, stress, capacity) and Set Speed for a speed controller or a creative motor |
 | **Draconic Evolution** | Energy Core and Move OP nodes (OP beyond the FE limit), Reactor and Reactor Control nodes: a graph can run a reactor (tested on a real one) |
 | **CC: Tweaked** | The controller is a `wireless_logistics` peripheral, plus a *Computer Event* node |
 | **Jade** | Controller status when you look at it |
@@ -79,5 +83,5 @@ Press **G** while looking at the controller (with GuideME installed) or the 📖
 
 Логистика без труб: один блок, **Логистический контроллер**, и граф узлов внутри него. Узлы двигают предметы,
 жидкости, энергию и химикаты Mekanism, фильтруют (по названию, ID, тегу или NBT), считают, реагируют на
-редстоун и работают с AE2, Draconic Evolution и CC: Tweaked. Интерфейс и встроенное руководство переведены на
+редстоун и работают с AE2, Refined Storage, Create, Draconic Evolution и CC: Tweaked. Интерфейс и встроенное руководство переведены на
 русский.

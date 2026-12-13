@@ -26,6 +26,31 @@ whether it can be crafted, then every item and fluid of the game. Enter picks th
 
 Keep 100 iron ingots in stock: Tick → ME Count (`minecraft:iron_ingot`) → Compare (*value* < 100) → *true* → ME Craft.
 
+## Refined Storage
+
+The nodes of the *Refined Storage* category work like the ME ones, for a Refined Storage 2 network: link **any
+block of the network** (cable, disk drive, interface...), the network has to be powered. *Item* is an id or a
+`#tag`.
+
+* **RS Count**: how many items (or mB) the network holds, like a detector.
+* **RS Extract**: takes items or fluid out of the network into the linked Insert and Insert Fluid nodes.
+* **RS Insert**: puts what it receives into the network; with an item set, only what matches.
+* **RS Craft**: asks the autocrafters for an amount, unless a task for that item is already running.
+
+## Create
+
+* **Kinetics** reads the linked kinetic block (a shaft, a cog, a machine): its *speed* in RPM, the *stress* of its
+  network against the *capacity* in stress units, and whether it is *overstressed*, like the engineer's goggles.
+* **Set Speed** sets a **Rotational Speed Controller** or a **Creative Motor** to a speed, -256 to 256 RPM.
+
+Slow a line down before it stalls: Tick → Kinetics → Compare (*a* = *stress*, `>`, *b* = *capacity*) → *true* →
+Set Speed (32).
+
+## Thermal, Powah and other FE mods
+
+They need no nodes of their own: their machines, cells and tanks work with Extract / Insert, the fluid nodes and
+Extract Power / Insert Power, and Sensor reads their energy.
+
 ## Draconic Evolution
 
 Draconic energy (OP) is a long: an energy core holds far more than an int of FE. These nodes work with OP directly.

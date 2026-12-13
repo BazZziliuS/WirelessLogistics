@@ -26,7 +26,7 @@ The icon is [docs/images/icon.png](../images/icon.png) (512 × 512, transparent)
 | Project type | Mod |
 | Categories | Technology, Storage, Transportation, Utility |
 | Client side / Server side | Required / Required |
-| Dependencies (per version) | Kotlin for Forge: required; Mekanism, Applied Energistics 2, Draconic Evolution, CC: Tweaked, Jade, JEI, GuideME: optional |
+| Dependencies (per version) | Kotlin for Forge: required; Mekanism, Applied Energistics 2, Refined Storage, Create, Draconic Evolution, CC: Tweaked, Jade, JEI, GuideME: optional |
 
 After creating it, put the project ID (Settings → General, "Project ID") into the GitHub secret `MODRINTH_ID`,
 and a personal access token with the *Create versions* scope into `MODRINTH_TOKEN`. Modrinth reviews a project

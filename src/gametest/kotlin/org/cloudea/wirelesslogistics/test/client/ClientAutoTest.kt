@@ -101,6 +101,8 @@ object ClientAutoTest {
     }
 
     private fun createWorld() {
+        // the run goes on in the background: a pause menu on lost focus would stop the server ticks (AE2 networks)
+        mc.options.pauseOnLostFocus = false
         File(mc.gameDirectory, "saves/$WORLD").deleteRecursively()
         val settings = LevelSettings(
             WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, GameRules(), WorldDataConfiguration.DEFAULT,
@@ -535,6 +537,26 @@ object ClientAutoTest {
             presets.delete("autotest graph")
             check(presets.list().none { it == "forged" || it == "autotest graph" }, "saved graphs can be deleted")
         }
+
+        // 8d. The example graphs of the load menu paste whole, with all their links
+        val examples = org.cloudea.wirelesslogistics.client.editor.ExampleGraphs
+        var kept: String? = null
+        step(5) { inFrame { kept = screen!!.editor.encodeAll() } }
+        for (example in examples.available) {
+            step(5) { inFrame {
+                val (text, columns) = examples.encodeWithColumns(tile, example, 1f)
+                screen!!.editor.pasteExample(text, columns, replace = true)
+            } }
+            step(20) {
+                val expected = org.cloudea.wirelesslogistics.client.editor.ExampleGraphs.Builder(org.cloudea.wirelesslogistics.graph.Graph(tile)).apply(example.build)
+                check(tile.graph.nodes.size == expected.nodes.size && tile.graph.links.size == expected.graph.links.size,
+                    "the example '${example.key}' loads (${tile.graph.nodes.size} of ${expected.nodes.size} nodes, " +
+                        "${tile.graph.links.size} of ${expected.graph.links.size} links)")
+            }
+            step(5) { screenshot("15_example_${example.key}") }
+        }
+        step(5) { inFrame { screen!!.editor.paste(kept, replace = true) } }
+        step(20) { check(tile.graph.nodes.size == savedNodes, "the graph is back after the examples") }
 
         // 8e. Item search: the picker of a Filter writes an id, an escaped name or a tag, depending on the match mode
         lateinit var filter: FilterNode

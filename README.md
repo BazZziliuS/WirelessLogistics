@@ -19,6 +19,8 @@
 
 ![Mekanism](https://img.shields.io/badge/Mekanism-supported-3A7BD5?style=flat-square)
 ![AE2](https://img.shields.io/badge/Applied%20Energistics%202-supported-8C7CE0?style=flat-square)
+![Refined Storage](https://img.shields.io/badge/Refined%20Storage-supported-4FA3A0?style=flat-square)
+![Create](https://img.shields.io/badge/Create-supported-C98A4B?style=flat-square)
 ![CC: Tweaked](https://img.shields.io/badge/CC%3A%20Tweaked-supported-C9A15A?style=flat-square)
 ![JEI](https://img.shields.io/badge/JEI-supported-4CAF50?style=flat-square)
 ![Jade](https://img.shields.io/badge/Jade-supported-4CAF50?style=flat-square)
@@ -81,12 +83,14 @@ The in-game guide has the details: press **G** while looking at the controller, 
 
 | Category | Nodes |
 |----------|-------|
-| World | Block Link (pick a block and a side in the world) |
+| World | Block Link (pick a block and a side in the world), Time & Weather |
 | Items | Extract, Insert (with a limit), Filter (name / ID / tag, whitelist or blacklist) |
 | Fluids | Extract Fluid, Insert Fluid |
 | Power | Extract Power, Insert Power |
 | Chemicals | Extract Chemical, Insert Chemical *(Mekanism)* |
 | ME Network | ME Count, ME Extract, ME Insert, ME Craft *(AE2)* |
+| Refined Storage | RS Count, RS Extract, RS Insert, RS Craft *(Refined Storage 2)* |
+| Create | Kinetics, Set Speed *(Create)* |
 | Computers | Computer Event *(CC: Tweaked)* |
 | Logic | Redstone, Sensor, Compare, Math, Redstone Output |
 | Utilities | Variable, Tick (redstone modes), Buffer |
@@ -98,6 +102,8 @@ The in-game guide has the details: press **G** while looking at the controller, 
 |-----|------|
 | **Mekanism** | Chemical nodes for gases, infusion types, pigments and slurries |
 | **Applied Energistics 2** | ME network nodes: count by ID or tag, extract, insert, autocraft |
+| **Refined Storage 2** | The same four nodes for an RS network: count, extract, insert, autocraft |
+| **Create** | Kinetics reads the speed, stress and capacity of a kinetic block; Set Speed drives a speed controller or a creative motor |
 | **CC: Tweaked** | The controller is a `wireless_logistics` peripheral (status, nodes, values, calling functions), plus a *Computer Event* node |
 | **Draconic Evolution** | OP nodes beyond the int limit of FE (energy core level, Move OP) and reactor monitoring and control |
 | **Jade** | Controller status when you look at it |
@@ -105,7 +111,8 @@ The in-game guide has the details: press **G** while looking at the controller, 
 | **GuideME** | The in-game guide |
 | **Claim mods** | Owner permission checks through the standard NeoForge events |
 
-The classes of these mods are only loaded when the mod is installed.
+The classes of these mods are only loaded when the mod is installed. Thermal, Powah and other FE mods need no
+nodes of their own: their machines and cells work with the item, fluid and power nodes.
 
 ## Configuration
 
@@ -179,9 +186,10 @@ gradlew runLoadTestServer    # load test: hundreds of busy controllers, spark re
 ```
 
 The GameTests also cover the integrations with the real mods loaded: items and fluids through an ME network,
-ME extraction by tag, ME nodes without a network, the CC: Tweaked peripheral and its Lua functions, Mekanism
+ME extraction by tag, ME nodes without a network, items through a Refined Storage network and RS Count by tag,
+Create speed set and read on a creative motor, the CC: Tweaked peripheral and its Lua functions, Mekanism
 chemicals, Jade's data and claim permissions. The client autotest checks that JEI and the GuideME guide are
-connected, and takes the screenshots of this README.
+connected, that every example graph loads whole, and takes the screenshots of this README.
 
 `runClientAutoTest` uses its own `run-autotest` folder and world, and never touches the worlds in `run`.
 

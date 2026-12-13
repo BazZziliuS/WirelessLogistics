@@ -145,6 +145,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         ImGui.popStyleVar()
         ImNodes.endNodeEditor()
         trackNodeDrag()
+        toArrange?.let { nodes -> if (--arrangeAfter <= 0) { toArrange = null; arrange(nodes) } }
         Gui.contentZoom = 1f
         ImGui.popStyleVar(4)
         ImGui.popFont()
@@ -261,7 +262,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
     }
 
     /** Pastes nodes from the clipboard at the mouse, after checking them (see [GraphClipboard]) **/
-    fun paste(text: String? = Minecraft.getInstance().keyboardHandler.clipboard, replace: Boolean = false) {
+    fun paste(text: String? = Minecraft.getInstance().keyboardHandler.clipboard, replace: Boolean = false): GraphClipboard.Result {
         val mouseX = ImGui.getMousePosX()
         val mouseY = ImGui.getMousePosY()
         val overCanvas = !replace && mouseX in canvasX..canvasX + canvasWidth && mouseY in canvasY..canvasY + canvasHeight
@@ -272,6 +273,38 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         }
         showMessage(result.message, error = !result.ok)
         if (result.ok) pushUpdate()
+        return result
+    }
+
+    /**
+     * Pastes an example graph, then lays its [columns] out again with the sizes imnodes measured: until a node has
+     * been drawn its height is only a guess.
+     */
+    fun pasteExample(text: String, columns: List<Int>, replace: Boolean) {
+        val pasted = paste(text, replace).nodes
+        if (pasted.size != columns.size) return
+        arrangeAfter = 2
+        toArrange = pasted.zip(columns)
+    }
+
+    // frames to wait, the nodes have to be drawn once before imnodes knows their sizes
+    private var arrangeAfter = 0
+    private var toArrange: List<Pair<org.cloudea.wirelesslogistics.graph.node.Node, Int>>? = null
+
+    private fun arrange(nodes: List<Pair<org.cloudea.wirelesslogistics.graph.node.Node, Int>>) {
+        if (nodes.any { graph.findByNodeId(it.first.id) == null }) return
+        val gap = 24.dp
+        var x = nodes.minOf { ImNodes.getNodeScreenSpacePosX(it.first.id) }
+        val top = nodes.minOf { ImNodes.getNodeScreenSpacePosY(it.first.id) }
+        for ((_, column) in nodes.groupBy({ it.second }, { it.first }).toSortedMap()) {
+            var y = top
+            for (node in column) {
+                ImNodes.setNodeScreenSpacePos(node.id, x, y)
+                y += ImNodes.getNodeDimensionsY(node.id) + gap
+            }
+            x += column.maxOf { ImNodes.getNodeDimensionsX(it.id) } + gap * 1.5f
+        }
+        pushUpdate()
     }
 
     fun deleteSelection() {
