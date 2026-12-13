@@ -192,6 +192,7 @@ chemicals, Jade's data and claim permissions. The client autotest checks that JE
 connected, that every example graph loads whole, and takes the screenshots of this README.
 
 `runClientAutoTest` uses its own `run-autotest` folder and world, and never touches the worlds in `run`.
+The client autotest needs a real window, so it is run locally only; GitHub Actions runs the server GameTests on every push.
 
 ## License
 
