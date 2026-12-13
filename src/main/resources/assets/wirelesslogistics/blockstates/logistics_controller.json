@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "wirelesslogistics:block/logistics_controller"
+    },
+    "facing=east": {
+      "model": "wirelesslogistics:block/logistics_controller",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "wirelesslogistics:block/logistics_controller",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "wirelesslogistics:block/logistics_controller",
+      "y": 270
+    }
+  }
+}

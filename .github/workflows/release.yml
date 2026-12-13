@@ -1,0 +1,157 @@
+name: Release
+
+# Bump mod_version in gradle.properties and push: if there is no tag v<version> yet, the mod is built, tested,
+# tagged and published to GitHub Releases, Modrinth and CurseForge. Pushing a tag v* by hand works too.
+# The changelog is the section "## [<version>]" of CHANGELOG.md.
+
+on:
+  push:
+    branches: [ main, master, '1.21.1-neoforge' ]
+    paths: [ 'gradle.properties' ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+env:
+  MINECRAFT_VERSION: 1.21.1
+  JAVA_VERSION: 21
+  MOD_NAME: Wireless Logistics
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
+      release: ${{ steps.version.outputs.RELEASE }}
+      type: ${{ steps.version.outputs.TYPE }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+            RELEASE=true
+          else
+            VERSION=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+            if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+              echo "v$VERSION is already released, nothing to do"
+              RELEASE=false
+            else
+              RELEASE=true
+            fi
+          fi
+          case "$VERSION" in
+            *alpha*) TYPE=alpha ;;
+            *beta*|*rc*) TYPE=beta ;;
+            *) TYPE=release ;;
+          esac
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "RELEASE=$RELEASE" >> $GITHUB_OUTPUT
+          echo "TYPE=$TYPE" >> $GITHUB_OUTPUT
+          echo "Version $VERSION ($TYPE), release: $RELEASE"
+
+  release:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Build with Gradle
+        run: ./gradlew build -Pmod_version=$VERSION
+
+      - name: Run GameTests
+        run: ./gradlew runGameTestServer -Pmod_version=$VERSION
+
+      - name: Extract changelog
+        run: |
+          awk -v v="$VERSION" '
+            /^## \[/ { if (found) exit; if (index($0, "[" v "]")) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > LATEST_CHANGELOG.md
+          if [ ! -s LATEST_CHANGELOG.md ]; then
+            echo "No changelog for $VERSION in CHANGELOG.md" > LATEST_CHANGELOG.md
+          fi
+          cat LATEST_CHANGELOG.md
+
+      - name: Tag the version
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+
+      - name: Publish to GitHub, Modrinth & CurseForge
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          # Modrinth
+          modrinth-id: ${{ secrets.MODRINTH_ID }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          modrinth-featured: true
+
+          # CurseForge
+          curseforge-id: ${{ secrets.CURSEFORGE_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+
+          # GitHub
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-tag: v${{ env.VERSION }}
+          github-generate-changelog: true
+
+          # Common
+          name: ${{ env.MOD_NAME }} v${{ env.VERSION }}
+          version: ${{ env.VERSION }}
+          version-type: ${{ needs.check.outputs.type }}
+          changelog-file: LATEST_CHANGELOG.md
+
+          loaders: |
+            neoforge
+          game-versions: |
+            ${{ env.MINECRAFT_VERSION }}
+          java: |
+            ${{ env.JAVA_VERSION }}
+
+          dependencies: |
+            kotlinforforge(required){modrinth:kotlin-for-forge}{curseforge:351264}
+            mekanism(optional){modrinth:mekanism}{curseforge:268560}
+            ae2(optional){modrinth:ae2}{curseforge:223794}
+            computercraft(optional){modrinth:cc-tweaked}{curseforge:282001}
+            jade(optional){modrinth:jade}{curseforge:324717}
+            jei(optional){modrinth:jei}{curseforge:238222}
+            draconicevolution(optional){modrinth:draconic-evolution}{curseforge:223565}
+            guideme(optional){modrinth:guideme}{curseforge:1173950}
+
+          files: build/libs/!(*-sources).jar
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WirelessLogistics-${{ env.VERSION }}
+          path: build/libs/*.jar

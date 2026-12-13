@@ -1,0 +1,30 @@
+package org.cloudea.wirelesslogistics.graph.pin
+
+import net.neoforged.neoforge.energy.IEnergyStorage
+import net.neoforged.neoforge.fluids.capability.IFluidHandler
+import net.neoforged.neoforge.items.IItemHandler
+import org.cloudea.wirelesslogistics.graph.event.FilterEvent
+import org.cloudea.wirelesslogistics.util.Transfers
+
+/** A pin that is an inventory, an energy storage and a fluid tank at once: a block in the world or a node's buffer **/
+interface CapabilityPin : IItemHandler, IEnergyStorage, IFluidHandler {
+
+    /** Moves up to [count] items per slot into [inventory], at most [budget] items in total **/
+    fun extractTo(inventory: IItemHandler, count: Int = 64, budget: Int = Int.MAX_VALUE): Int =
+        Transfers.items(this, inventory, count, budget)
+
+    fun extractTo(storage: IEnergyStorage, amount: Int): Int = Transfers.energy(this, storage, amount)
+
+    fun extractFluidTo(tank: IFluidHandler, amount: Int): Int = Transfers.fluid(this, tank, amount)
+
+    /** Like [extractTo], every stack first has to pass the filter linked to [filterEventPin] **/
+    fun extractToFiltered(filterEventPin: EventPin<FilterEvent>, inventory: IItemHandler, count: Int = 64): Int {
+        val event = FilterEvent(null, false)
+        return Transfers.items(this, inventory, count) { stack ->
+            event.itemStack = stack
+            event.accepted = false
+            filterEventPin.callEvent(event)
+            event.accepted
+        }
+    }
+}

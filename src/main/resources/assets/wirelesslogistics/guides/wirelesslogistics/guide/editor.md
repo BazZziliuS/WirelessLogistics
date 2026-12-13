@@ -1,0 +1,56 @@
+---
+navigation:
+  title: The editor
+  parent: index.md
+  position: 20
+---
+
+# The editor
+
+The editor looks like an IDE: the **node palette** on the left, the **canvas** in the middle, the **properties**
+of the selected node on the right, the toolbar on top and a status bar at the bottom.
+
+## Building a graph
+
+* **Right click** or **Space** on the canvas opens the *add node* menu. Type to search.
+* In the **palette** click a node to add it to the middle of the canvas, or **drag** it to the spot you want.
+* Drag from a pin to another pin to link them. Drag a link into **empty space** to create a node that is already connected.
+* Pins show what they carry: triangles are events, squares blocks and storages, circles values. Hollow pins are not connected yet.
+* Hover a pin to see its type, value and connections.
+* Value changes are saved when you release the field.
+* The **eye** button in the toolbar closes the editor and lights up the linked blocks and the range in the world, see [the controller](controller.md).
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space, Ctrl+N | Add node |
+| Del, Backspace | Delete the selection |
+| Ctrl+C / Ctrl+V | Copy the selection (the whole graph if nothing is selected) / paste it |
+| Shift + drag a node | Snap it to the grid |
+| F | Go to the selected node |
+| Home | Reset the view |
+| Mouse wheel, Ctrl + / Ctrl - | Zoom |
+| Ctrl+0 | Zoom to 100% |
+| Middle mouse button | Pan |
+| Alt+1 / Alt+2 | Node palette / properties |
+| Ctrl+Shift+F12 | Hide all panels |
+
+## Copy, save and load
+
+**Ctrl+C** copies the selected nodes with their settings and the links between them, or the whole graph when
+nothing is selected. **Ctrl+V** pastes them at the mouse, in this controller or any other one. The clipboard is
+plain text, so you can also send a graph to a friend.
+
+The **save** button stores the whole graph in a file (`config/wirelesslogistics/graphs`), the **load** button
+lists the saved graphs: *Add* puts one next to the current graph, *Replace* swaps the current graph for it.
+
+Whatever is pasted or loaded is checked first: unknown or disabled nodes, broken data, links to pins that do
+not exist or over the server limits refuse the whole paste and nothing changes. Pasted nodes never bring items,
+fluids or energy along, their buffers start empty.
+
+## Small screens
+
+If the window is narrow, the panels float over the canvas instead of taking room. Open them from the toolbar
+or with Alt+1 / Alt+2; a click on the canvas closes them. The UI size follows your screen; you can set it in
+the client config (Mods → Wireless Logistics → Config).

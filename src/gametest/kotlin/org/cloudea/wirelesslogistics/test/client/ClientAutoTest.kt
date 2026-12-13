@@ -1,0 +1,1086 @@
+package org.cloudea.wirelesslogistics.test.client
+
+import com.mojang.serialization.Lifecycle
+import imgui.ImGui
+import imgui.extension.imnodes.ImNodes
+import net.minecraft.client.Minecraft
+import net.minecraft.client.Screenshot
+import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.commands.arguments.EntityAnchorArgument
+import net.minecraft.core.BlockPos
+import net.minecraft.core.registries.Registries
+import net.minecraft.world.Difficulty
+import net.minecraft.world.level.GameRules
+import net.minecraft.world.level.GameType
+import net.minecraft.world.level.LevelSettings
+import net.minecraft.world.level.WorldDataConfiguration
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.levelgen.WorldOptions
+import net.minecraft.world.level.levelgen.presets.WorldPresets
+import net.minecraft.world.phys.Vec3
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.bus.api.SubscribeEvent
+import net.neoforged.fml.common.EventBusSubscriber
+import net.neoforged.neoforge.client.event.ClientTickEvent
+import org.cloudea.wirelesslogistics.block.entity.ControllerBlockEntity
+import org.cloudea.wirelesslogistics.client.ClientHooks
+import org.cloudea.wirelesslogistics.client.imgui.Gui
+import org.cloudea.wirelesslogistics.client.screen.ControllerScreen
+import org.cloudea.wirelesslogistics.client.selection.BlockSelection
+import org.cloudea.wirelesslogistics.graph.Type
+import org.cloudea.wirelesslogistics.graph.node.Node
+import org.cloudea.wirelesslogistics.graph.node.items.ExtractNode
+import org.cloudea.wirelesslogistics.graph.node.items.FilterNode
+import org.cloudea.wirelesslogistics.graph.node.logic.CompareNode
+import org.cloudea.wirelesslogistics.graph.node.logic.MathNode
+import org.cloudea.wirelesslogistics.client.editor.ItemPicker
+import org.cloudea.wirelesslogistics.integration.draconic.MoveOpNode
+import org.cloudea.wirelesslogistics.integration.draconic.ReactorControlNode
+import org.cloudea.wirelesslogistics.integration.draconic.ReactorNode
+import org.cloudea.wirelesslogistics.graph.node.items.InsertNode
+import org.cloudea.wirelesslogistics.graph.node.utilities.TickNode
+import org.cloudea.wirelesslogistics.graph.node.utilities.VarNode
+import org.cloudea.wirelesslogistics.graph.node.world.BlockNode
+import org.cloudea.wirelesslogistics.registry.ModBlocks
+import org.cloudea.wirelesslogistics.client.selection.LinkHighlight
+import org.cloudea.wirelesslogistics.registry.ModNodes
+import org.lwjgl.glfw.GLFW
+import java.io.File
+import java.util.concurrent.CompletableFuture
+
+/**
+ * Drives the real client through the controller editor like a player would, taking screenshots along the way.
+ * Only active with `-Dwirelesslogistics.autotest=true` (the `clientAutoTest` run). Results go to
+ * `run-autotest/screenshots/wl_*.png` and `run-autotest/autotest-report.txt`; the game quits when done.
+ */
+@EventBusSubscriber(modid = "wirelesslogistics", value = [Dist.CLIENT])
+object ClientAutoTest {
+    private val enabled = System.getProperty("wirelesslogistics.autotest") == "true"
+    private const val WORLD = "wl-autotest"
+
+    private val mc: Minecraft get() = Minecraft.getInstance()
+    private val report = StringBuilder()
+    private var failures = 0
+    private var worldRequested = false
+    private var started = false
+    private val steps = ArrayDeque<Pair<Int, () -> Unit>>()
+    private var wait = 0
+
+    private lateinit var controllerPos: BlockPos
+    private lateinit var chestPos: BlockPos
+    private val screen: ControllerScreen? get() = mc.screen as? ControllerScreen
+    private val tile: ControllerBlockEntity get() = mc.level!!.getBlockEntity(controllerPos) as ControllerBlockEntity
+
+    @SubscribeEvent
+    fun onClientTick(event: ClientTickEvent.Post) {
+        if (!enabled) return
+        if (!worldRequested && mc.screen is TitleScreen) {
+            worldRequested = true
+            createWorld()
+            return
+        }
+        val player = mc.player ?: return
+        if (!started) {
+            started = true
+            controllerPos = player.blockPosition().east(2)
+            chestPos = player.blockPosition().south(4)
+            script()
+        }
+        if (wait > 0) {
+            wait--
+            return
+        }
+        val (delay, step) = steps.removeFirstOrNull() ?: return
+        try {
+            step()
+        } catch (t: Throwable) {
+            fail("step threw $t")
+            t.printStackTrace()
+        }
+        wait = delay
+    }
+
+    private fun createWorld() {
+        File(mc.gameDirectory, "saves/$WORLD").deleteRecursively()
+        val settings = LevelSettings(
+            WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, GameRules(), WorldDataConfiguration.DEFAULT,
+            Lifecycle.stable()
+        )
+        mc.createWorldOpenFlows().createFreshLevel(WORLD, settings, WorldOptions(42L, false, false), { registries ->
+            registries.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value()
+                .createWorldDimensions()
+        }, mc.screen!!)
+    }
+
+    private fun step(waitTicks: Int, action: () -> Unit) = steps.addLast(waitTicks to action)
+
+    /** Blocks the script until [condition] holds (checked every tick), failing after [timeoutTicks] */
+    private fun awaitUntil(what: String, timeoutTicks: Int = 400, condition: () -> Boolean) {
+        var waited = 0
+        lateinit var poll: () -> Unit
+        poll = {
+            when {
+                condition() -> log("ready: $what (${waited}t)")
+                ++waited > timeoutTicks -> fail("timed out waiting for $what")
+                else -> steps.addFirst(0 to poll)
+            }
+        }
+        step(0, poll)
+    }
+
+    private fun script() {
+        log("== Wireless Logistics client autotest ==")
+        // no sound while the tests run
+        mc.options.getSoundSourceOptionInstance(net.minecraft.sounds.SoundSource.MASTER).set(0.0)
+        // A fixed window size keeps node positions and screenshots comparable between runs
+        GLFW.glfwRestoreWindow(mc.window.window)
+        GLFW.glfwSetWindowSize(mc.window.window, 1600, 900)
+        step(60) { log("joined world, player at ${mc.player!!.blockPosition()}") }
+        step(20) {
+            onServer { level ->
+                level.setBlockAndUpdate(controllerPos, ModBlocks.CONTROLLER.get().defaultBlockState()
+                    .setValue(org.cloudea.wirelesslogistics.block.FACING, net.minecraft.core.Direction.WEST))
+                level.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState())
+            }
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(controllerPos))
+        }
+        awaitUntil("controller block entity on the client") { mc.level?.getBlockEntity(controllerPos) is ControllerBlockEntity }
+        step(10) { screenshot("00_world") }
+        // the model from the other sides: ports and antenna
+        for ((name, facing) in listOf("00b_back" to net.minecraft.core.Direction.EAST, "00c_side" to net.minecraft.core.Direction.SOUTH)) {
+            step(5) {
+                onServer { level ->
+                    level.setBlockAndUpdate(controllerPos, level.getBlockState(controllerPos).setValue(org.cloudea.wirelesslogistics.block.FACING, facing))
+                }
+            }
+            step(10) { screenshot(name) }
+        }
+        step(5) {
+            onServer { level ->
+                level.setBlockAndUpdate(controllerPos, level.getBlockState(controllerPos).setValue(org.cloudea.wirelesslogistics.block.FACING, net.minecraft.core.Direction.WEST))
+            }
+        }
+
+        // client integrations: JEI hands over its recipe screens, GuideME knows the guide and finds its pages
+        step(5) {
+            if (org.cloudea.wirelesslogistics.integration.jei.JeiCompat.isLoaded)
+                check(org.cloudea.wirelesslogistics.integration.jei.JeiCompat.isAvailable, "JEI runtime is connected (R / U in the editor)")
+            if (org.cloudea.wirelesslogistics.integration.guideme.GuideCompat.isLoaded) {
+                val guide = guideme.Guides.getById(org.cloudea.wirelesslogistics.integration.guideme.GuideCompat.GUIDE_ID)
+                check(guide != null, "GuideME has the guide")
+                val pages = guide?.pages?.size ?: 0
+                check(pages >= 8, "the guide has its pages ($pages)")
+                check(guide?.pageExists(guide.startPage) == true, "the start page of the guide exists")
+            }
+        }
+
+        // 1. Right click on the block opens the editor
+        step(40) {
+            check(mc.level!!.getBlockEntity(controllerPos) is ControllerBlockEntity, "client has the controller block entity")
+            ClientHooks.openControllerScreen(tile)
+        }
+        step(5) {
+            check(screen != null, "controller screen is open")
+            check(Gui.isInitialized, "imgui is initialized")
+            screenshot("01_editor_empty")
+        }
+
+        // 2. Right click on the empty canvas opens the "create node" menu
+        step(10) { Input.click(GLFW.GLFW_MOUSE_BUTTON_RIGHT, canvasX(0.5f), canvasY(0.5f)) }
+        step(5) {
+            inFrame { log("context menu open: ${ImGui.isPopupOpen("node_editor_context")}") }
+            screenshot("02_context_menu")
+        }
+        step(5) {
+            inFrame { check(ImGui.isPopupOpen("node_editor_context"), "right click opens the node menu") }
+            // an empty spot of the canvas, so no tooltip stays open in the screenshots
+            Input.click(GLFW.GLFW_MOUSE_BUTTON_LEFT, canvasX(0.45f), canvasY(0.95f))
+        }
+
+        // 3. Build the classic chest -> chest graph
+        lateinit var blockNode: BlockNode
+        lateinit var variable: VarNode
+        step(10) {
+            inFrame {
+                val graph = tile.graph
+                // two rows, left to right like the items flow, with room between the nodes
+                val tick = add(TickNode(), 0.01f, 0.05f)
+                val extract = add(ExtractNode(), 0.36f, 0.05f)
+                val insert = add(InsertNode(), 0.66f, 0.05f)
+                val source = add(BlockNode(), 0.02f, 0.45f)
+                variable = add(VarNode(Type.INT, 4), 0.36f, 0.45f)
+                blockNode = add(BlockNode(), 0.62f, 0.45f)
+                graph.link(extract.DoAction, tick.OnTick)
+                graph.link(extract.InputBlock, source.Link)
+                graph.link(insert.Inventory, extract.Inventory)
+                graph.link(insert.DoAction, extract.PassEvent)
+                graph.link(insert.OutputBlock, blockNode.Link)
+                graph.link(extract.ItemsPerTick, variable.output)
+                screen!!.editor.pushUpdate()
+            }
+        }
+        step(40) {
+            check(tile.graph.nodes.size == 6, "6 nodes were created (${tile.graph.nodes.size})")
+            check(tile.graph.links.size == 6, "6 links were created (${tile.graph.links.size})")
+            inFrame {
+                // the server must not echo our own update back and reset the layout
+                val x = ImNodes.getNodeScreenSpacePosX(variable.id)
+                val y = ImNodes.getNodeScreenSpacePosY(variable.id)
+                check(
+                    kotlin.math.abs(x - canvasX(0.36f)) < 2f && kotlin.math.abs(y - canvasY(0.45f)) < 2f,
+                    "nodes keep their position after syncing (variable at $x,$y)"
+                )
+            }
+            inFrame {
+                // the layout of the test graph itself: no node on top of another
+                val boxes = tile.graph.nodes.map { node ->
+                    val x = ImNodes.getNodeScreenSpacePosX(node.id)
+                    val y = ImNodes.getNodeScreenSpacePosY(node.id)
+                    floatArrayOf(x, y, x + ImNodes.getNodeDimensionsX(node.id), y + ImNodes.getNodeDimensionsY(node.id))
+                }
+                val overlaps = boxes.indices.sumOf { i ->
+                    (i + 1 until boxes.size).count { j ->
+                        val a = boxes[i]
+                        val b = boxes[j]
+                        a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+                    }
+                }
+                check(overlaps == 0, "nodes of the test graph do not overlap ($overlaps overlapping pairs)")
+            }
+            screenshot("03_graph")
+        }
+
+        // 4. Clicking a node selects it, the side panel shows it, Delete removes it
+        step(5) {
+            inFrame {
+                Input.click(
+                    GLFW.GLFW_MOUSE_BUTTON_LEFT,
+                    ImNodes.getNodeScreenSpacePosX(variable.id) + 10f,
+                    ImNodes.getNodeScreenSpacePosY(variable.id) + 8f
+                )
+            }
+        }
+        step(10) {
+            inFrame {
+                check(ImNodes.numSelectedNodes() == 1, "clicking a node title selects it")
+            }
+            screenshot("04_node_selected")
+        }
+        step(10) { Input.key(GLFW.GLFW_KEY_DELETE) }
+        step(10) {
+            check(tile.graph.findByNodeId(variable.id) == null, "Delete removes the selected node")
+            check(tile.graph.nodes.size == 5, "5 nodes left (${tile.graph.nodes.size})")
+            screenshot("05_node_deleted")
+        }
+
+        // 5. Selecting a block in the world for a Block Link node
+        step(10) { inFrame { BlockSelection.start(blockNode) } }
+        step(10) {
+            check(mc.screen == null, "starting a selection closes the editor")
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(chestPos))
+        }
+        // look again right before: a real mouse over the game window may have turned the player meanwhile
+        step(10) {
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(chestPos))
+            screenshot("06_selecting_block")
+        }
+        step(20) {
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(chestPos))
+            BlockSelection.finish()
+        }
+        step(5) {
+            check(screen != null, "finishing the selection reopens the editor")
+            val selected = tile.graph.findByNodeId(blockNode.id) as? BlockNode
+            check(selected?.Position?.value == chestPos, "block link points at the chest (${selected?.Position?.value} vs $chestPos)")
+            screenshot("07_after_selection")
+        }
+
+        // 6. Closing pushes the graph to the server, reopening loads it back
+        step(20) { screen!!.onClose() }
+        step(10) {
+            check(mc.screen == null, "escape closes the editor")
+            val serverNodes = onServer { level -> (level.getBlockEntity(controllerPos) as ControllerBlockEntity).graph.nodes.size }.get()
+            check(serverNodes == 5, "server has the 5 nodes ($serverNodes)")
+            ClientHooks.openControllerScreen(tile)
+        }
+        step(20) {
+            check(tile.graph.nodes.size == 5, "reopened editor shows 5 nodes (${tile.graph.nodes.size})")
+            val reopened = tile.graph.findByNodeId(blockNode.id) as? BlockNode
+            check(reopened?.Position?.value == chestPos, "selected block survives closing and reopening (${reopened?.Position?.value})")
+            screenshot("08_reopened")
+        }
+
+        // the properties of a Block Link: position and face stay inside the panel
+        step(5) {
+            inFrame {
+                Input.click(
+                    GLFW.GLFW_MOUSE_BUTTON_LEFT,
+                    ImNodes.getNodeScreenSpacePosX(blockNode.id) + 10f,
+                    ImNodes.getNodeScreenSpacePosY(blockNode.id) + 8f
+                )
+            }
+        }
+        step(10) {
+            check(screen!!.editor.selectedNodes.contains(blockNode.id), "the block link is selected")
+            screenshot("08b_block_properties")
+        }
+
+        // "show in world": the editor closes, the linked blocks and the range light up.
+        // The source block of the graph gets a chest of its own first, so both links point at something.
+        val sourceChest = { chestPos.east(3) }
+        step(5) {
+            onServer { level -> level.setBlockAndUpdate(sourceChest(), Blocks.CHEST.defaultBlockState()) }
+            inFrame {
+                val source = tile.graph.nodes.filterIsInstance<BlockNode>().first { it.id != blockNode.id }
+                source.Position.value = sourceChest()
+                screen!!.editor.pushUpdate()
+            }
+        }
+        step(5) { screen!!.window.showInWorld() }
+        step(10) {
+            check(mc.screen == null, "show in world closes the editor")
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(chestPos))
+        }
+        step(10) { screenshot("08c_show_in_world") }
+
+        // pictures for the README: the highlight from above, and the controller up close, without tutorial toasts
+        lateinit var home: Vec3
+        step(5) {
+            home = mc.player!!.position()
+            mc.tutorial.setStep(net.minecraft.client.tutorial.TutorialSteps.NONE)
+            mc.toasts.clear()
+            val middle = Vec3.atCenterOf(controllerPos).add(Vec3.atCenterOf(chestPos)).scale(0.5)
+            teleport(middle.add(-3.6, 2.6, -3.2))
+        }
+        step(10) {
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(controllerPos).add(Vec3.atCenterOf(chestPos)).scale(0.5))
+            screen?.let { mc.setScreen(null) }
+        }
+        step(10) {
+            mc.options.hideGui = true
+            LinkHighlight.show(tile)
+        }
+        step(10) { screenshot("readme_world") }
+        step(5) {
+            // in front of the screen (the controller looks west), a little to the side and above
+            teleport(Vec3.atCenterOf(controllerPos).add(-2.1, 0.2, -1.3))
+        }
+        step(10) {
+            LinkHighlight.hide()
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(controllerPos).add(0.0, 0.1, 0.0))
+        }
+        step(10) { screenshot("readme_controller") }
+        step(5) {
+            mc.options.hideGui = false
+            teleport(home)
+        }
+        step(10) { mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(chestPos)) }
+        step(5) { ClientHooks.openControllerScreen(tile) }
+        step(20) { check(screen != null, "the editor opens again") }
+
+        // the guide button of the toolbar: the editor gives way to GuideME's screen, and comes back afterwards
+        if (org.cloudea.wirelesslogistics.integration.guideme.GuideCompat.isLoaded) {
+            step(5) { inFrame { org.cloudea.wirelesslogistics.integration.guideme.GuideCompat.open() } }
+            step(20) {
+                val opened = mc.screen?.javaClass?.name ?: "none"
+                check(opened.startsWith("guideme."), "the guide button opens the guide ($opened)")
+                screenshot("08d_guide")
+            }
+            step(5) { mc.setScreen(null) }
+            step(5) { ClientHooks.openControllerScreen(tile) }
+            step(20) { check(screen != null, "the editor opens after the guide") }
+        }
+
+        // 7. Zoom: the nodes move apart around the center, the view resets with the toolbar
+        var distance = 0f
+        val nodes = { tile.graph.nodes.take(2).map { it.id } }
+        step(5) {
+            inFrame {
+                val (a, b) = nodes()
+                distance = ImNodes.getNodeScreenSpacePosX(b) - ImNodes.getNodeScreenSpacePosX(a)
+                screen!!.editor.setZoom(1.5f)
+            }
+        }
+        step(10) {
+            inFrame {
+                val (a, b) = nodes()
+                val zoomed = ImNodes.getNodeScreenSpacePosX(b) - ImNodes.getNodeScreenSpacePosX(a)
+                check(screen!!.editor.zoom == 1.5f, "zoom is 150% (${screen!!.editor.zoom})")
+                check(kotlin.math.abs(zoomed - distance * 1.5f) < 2f, "zooming scales the distance between nodes ($distance -> $zoomed)")
+            }
+            screenshot("09_zoomed_in")
+        }
+        step(5) { inFrame { screen!!.editor.setZoom(0.6f) } }
+        step(10) { screenshot("10_zoomed_out") }
+        step(5) { inFrame { screen!!.editor.setZoom(1f) } }
+
+        // 8. A small window: the side panels float over the canvas and open on demand
+        step(5) { GLFW.glfwSetWindowSize(mc.window.window, 960, 600) }
+        step(20) {
+            check(screen!!.window.compact, "a 960 px window switches to the compact layout")
+            check(screen!!.editor.canvasWidth > width * 0.9f, "the canvas takes the whole width (${screen!!.editor.canvasWidth} of $width)")
+            screenshot("11_compact")
+            inFrame { screen!!.window.togglePalette() }
+        }
+        step(10) {
+            check(screen!!.window.floatingPalette, "the palette floats over the canvas")
+            screenshot("12_compact_palette")
+            GLFW.glfwSetWindowSize(mc.window.window, 1600, 900)
+        }
+        step(20) { check(!screen!!.window.compact, "a big window docks the panels again") }
+        // 8a. Shift + drag snaps a node to the grid
+        var dragged = -1
+        var fromX = 0f
+        var fromY = 0f
+        step(5) {
+            val node = tile.graph.nodes.minBy { it.id }
+            dragged = node.id
+            inFrame {
+                fromX = ImNodes.getNodeScreenSpacePosX(node.id) + 120f
+                fromY = ImNodes.getNodeScreenSpacePosY(node.id) + 15f
+                log("drag from grid ${ImNodes.getNodeGridSpacePosX(node.id)}, ${ImNodes.getNodeGridSpacePosY(node.id)} at screen $fromX, $fromY")
+                Input.moveTo(fromX, fromY)
+            }
+        }
+        step(3) { screenshot("08a_before_drag"); Input.holding = true; Input.shift = true }
+        for (i in 1..10) step(1) { Input.moveTo(fromX + i * 3.7f, fromY + i * 2.3f) }
+        step(5) {
+            inFrame {
+                val grid = ImNodes.getStyle().gridSpacing
+                val x = ImNodes.getNodeGridSpacePosX(dragged)
+                val y = ImNodes.getNodeGridSpacePosY(dragged)
+                fun onGrid(v: Float) = kotlin.math.abs(v / grid - kotlin.math.round(v / grid)) < 0.01f
+                screenshot("08a_after_drag")
+                check(onGrid(x) && onGrid(y), "shift + drag puts the node on the grid ($x, $y, grid $grid)")
+            }
+            Input.holding = false
+            Input.shift = false
+        }
+        step(5) { inFrame { screen!!.editor.pushUpdate() } }
+
+        // 8b. Copy and paste: the whole graph doubles with its links, a forged clipboard changes nothing
+        var before = 0
+        var linksBefore = 0
+        step(5) {
+            before = tile.graph.nodes.size
+            linksBefore = tile.graph.links.size
+            inFrame {
+                ImNodes.clearNodeSelection()
+                screen!!.editor.copySelection()
+            }
+        }
+        step(5) {
+            check(mc.keyboardHandler.clipboard.startsWith("wirelesslogistics:graph:"), "the graph is on the clipboard")
+            inFrame { screen!!.editor.paste() }
+        }
+        step(20) {
+            check(tile.graph.nodes.size == before * 2, "paste adds a copy of every node (${tile.graph.nodes.size} of ${before * 2})")
+            check(tile.graph.links.size == linksBefore * 2, "and of every link (${tile.graph.links.size} of ${linksBefore * 2})")
+            check(tile.graph.nodes.map { it.id }.toSet().size == tile.graph.nodes.size, "pasted nodes get their own ids")
+            screenshot("08e_pasted")
+        }
+        step(5) {
+            val size = tile.graph.nodes.size
+            val valid = mc.keyboardHandler.clipboard
+            val forged = listOf(
+                "hello",                                                       // not ours
+                "wirelesslogistics:graph:1:" + "A".repeat(64),                 // broken data
+                "wirelesslogistics:graph:1:" + java.util.Base64.getEncoder().encodeToString(
+                    valid.substringAfter("wirelesslogistics:graph:1:").let { java.util.Base64.getDecoder().decode(it) }
+                        .let { bytes -> forgeType(bytes) }),                    // a node type that does not exist
+            )
+            for (text in forged) {
+                mc.keyboardHandler.clipboard = text
+                inFrame { screen!!.editor.paste() }
+                check(tile.graph.nodes.size == size, "a forged clipboard adds nothing (${text.take(30)}...)")
+            }
+            mc.keyboardHandler.clipboard = valid
+        }
+        step(5) {
+            // back to the graph the next steps expect
+            val extra = tile.graph.nodes.sortedBy { it.id }.drop(before).map { it.id }
+            extra.forEach(tile.graph::removeNode)
+            inFrame { screen!!.editor.pushUpdate() }
+        }
+        step(20) { check(tile.graph.nodes.size == before, "pasted nodes removed again") }
+
+        // 8c. Saving the graph to a file and loading it back, a hand-edited file changes nothing
+        val presets = org.cloudea.wirelesslogistics.client.editor.GraphPresets
+        var savedNodes = 0
+        var savedLinks = 0
+        step(5) {
+            savedNodes = tile.graph.nodes.size
+            savedLinks = tile.graph.links.size
+            inFrame { check(presets.save("autotest graph", screen!!.editor.encodeAll()!!), "the graph is saved to a file") }
+        }
+        step(5) {
+            check("autotest graph" in presets.list(), "the saved graph is listed")
+            check(presets.cleanName("../../evil") == "evil", "a file name cannot leave the graphs folder")
+            inFrame { screen!!.editor.paste(presets.read("autotest graph"), replace = false) }
+        }
+        step(20) { check(tile.graph.nodes.size == savedNodes * 2, "Add puts the saved nodes next to the graph") }
+        step(5) { inFrame { screen!!.editor.paste(presets.read("autotest graph"), replace = true) } }
+        step(20) {
+            check(tile.graph.nodes.size == savedNodes && tile.graph.links.size == savedLinks,
+                "Replace loads exactly the saved graph (${tile.graph.nodes.size} nodes, ${tile.graph.links.size} links)")
+            presets.save("forged", "wirelesslogistics:graph:1:" + java.util.Base64.getEncoder().encodeToString(
+                forgeType(java.util.Base64.getDecoder().decode(presets.read("autotest graph")!!.substringAfter("wirelesslogistics:graph:1:")))))
+            inFrame { screen!!.editor.paste(presets.read("forged"), replace = true) }
+        }
+        step(20) {
+            check(tile.graph.nodes.size == savedNodes, "a forged file neither loads nor clears the graph")
+            presets.delete("forged")
+            presets.delete("autotest graph")
+            check(presets.list().none { it == "forged" || it == "autotest graph" }, "saved graphs can be deleted")
+        }
+
+        // 8e. Item search: the picker of a Filter writes an id, an escaped name or a tag, depending on the match mode
+        lateinit var filter: FilterNode
+        fun pick(query: String, match: String, expect: (String) -> Boolean, picture: String? = null) {
+            step(5) {
+                inFrame {
+                    filter.Match.value = FilterNode.MATCH_MODES.indexOf(match)
+                    ItemPicker.popupRect = null
+                    ItemPicker.openQuery = query
+                    ItemPicker.openRequest = filter.NameRegex.id
+                }
+            }
+            step(10) {
+                check(ItemPicker.popupRect != null, "the item search opens for a Filter matching by $match")
+                if (picture != null) guideImage(picture, nodeRect(filter.id), ItemPicker.popupRect)
+            }
+            step(5) { Input.key(GLFW.GLFW_KEY_ENTER) }
+            step(10) {
+                val value = filter.NameRegex.value as? String ?: ""
+                check(expect(value), "searching '$query' by $match picks the right value ('$value')")
+            }
+        }
+        step(5) {
+            inFrame {
+                tile.graph.nodes.map { it.id }.forEach(tile.graph::removeNode)
+                filter = add(FilterNode(), 0.1f, 0.1f)
+                screen!!.editor.setZoom(1f)
+            }
+        }
+        pick("minecraft:iron_ingot", FilterNode.ID, { it == "minecraft:iron_ingot" }, "item_search")
+        pick("minecraft:iron_ingot", FilterNode.NAME, {
+            it == ItemPicker.escape(net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_INGOT).hoverName.string)
+        })
+        pick("minecraft:iron_ingot", FilterNode.ITEM, { it == "minecraft:iron_ingot" })
+        pick("ingots/iron", FilterNode.TAG, { it.startsWith("#") && it.endsWith("ingots/iron") })
+        // nothing found: Enter keeps the pattern as it was (the tag picked just before)
+        pick("zzzz no such item", FilterNode.TAG, { it.startsWith("#") && it.endsWith("ingots/iron") })
+        step(5) { Input.key(GLFW.GLFW_KEY_ESCAPE) }
+
+        // 8f'. The sidebar: a selected node shows its card, a duplicate keeps the settings
+        step(5) {
+            inFrame {
+                val r = nodeRect(filter.id)
+                Input.click(GLFW.GLFW_MOUSE_BUTTON_LEFT, r[0] + 40f, r[1] + 8f)
+            }
+        }
+        step(10) {
+            check(screen!!.editor.selectedNodes.contentEquals(intArrayOf(filter.id)), "a click on the title selects the filter")
+            screenshot("13_sidebar_filter")
+            inFrame { screen!!.editor.duplicate(listOf(filter)) }
+        }
+        step(10) {
+            val copies = tile.graph.nodes.filterIsInstance<FilterNode>()
+            check(copies.size == 2 && copies.all { it.NameRegex.value == filter.NameRegex.value }, "Duplicate adds a copy with the same pattern")
+            // one node: "Pasted 1 node" / "Вставлен 1 узел", never "1 nodes"
+            val lang = org.cloudea.wirelesslogistics.client.editor.EditorLang
+            val expected = lang.count("paste.done", 1)
+            check(screen!!.editor.message == expected && !expected.contains("nodes") && !expected.contains("узлов"),
+                "the message counts in the right form (${screen!!.editor.message})")
+            val ru = listOf(1, 2, 5, 11, 12, 21, 22, 25, 111, 112, 0).map { lang.pluralForm(it.toLong(), "ru_ru") }
+            check(ru == listOf("one", "few", "many", "many", "many", "one", "few", "many", "many", "many", "many"), "Russian plural forms ($ru)")
+            val en = listOf(0, 1, 2, 21).map { lang.pluralForm(it.toLong(), "en_us") }
+            check(en == listOf("other", "one", "other", "other"), "English plural forms ($en)")
+            check(!org.cloudea.wirelesslogistics.client.editor.EditorLang.description("reactor").contains("Format error"),
+                "descriptions with a % sign show as written")
+        }
+
+        // 8g. The item search of an ME node asks the server what the network holds
+        if (org.cloudea.wirelesslogistics.integration.ae2.AE2Compat.isLoaded) meSearch()
+
+        // 8h. Drag a node from the palette onto the canvas: it lands where it is dropped, a drop elsewhere adds nothing
+        var filtersBefore = 0
+        var dropX = 0f
+        var dropY = 0f
+        fun dragFilter(toX: () -> Float, toY: () -> Float) {
+            step(5) {
+                filtersBefore = tile.graph.nodes.count { it is FilterNode }
+                val (x, y) = org.cloudea.wirelesslogistics.client.editor.NodePalette.rowPositions["filter"] ?: return@step fail("the palette shows Filter")
+                Input.moveTo(x, y)
+            }
+            step(3) { Input.holding = true }
+            step(3) { Input.moveTo(canvasX(0.2f), canvasY(0.6f)) }
+            step(3) {
+                dropX = toX()
+                dropY = toY()
+                Input.moveTo(dropX, dropY)
+            }
+            step(5) { check(org.cloudea.wirelesslogistics.client.editor.NodePalette.dragging != null, "the palette row is being dragged") }
+        }
+        dragFilter({ canvasX(0.55f) }, { canvasY(0.6f) })
+        step(3) { screenshot("14_palette_drag") }
+        step(3) { Input.holding = false }
+        step(10) {
+            val filters = tile.graph.nodes.filterIsInstance<FilterNode>()
+            check(filters.size == filtersBefore + 1, "a drop on the canvas adds the node (${filters.size} filters)")
+            val dropped = filters.maxBy { it.id }
+            inFrame {
+                val x = ImNodes.getNodeScreenSpacePosX(dropped.id)
+                val y = ImNodes.getNodeScreenSpacePosY(dropped.id)
+                check(kotlin.math.abs(x - dropX) < 60f && kotlin.math.abs(y - dropY) < 40f, "the node lands under the mouse ($x,$y for $dropX,$dropY)")
+            }
+            check(org.cloudea.wirelesslogistics.client.editor.NodePalette.dragging == null, "the drag ends with the drop")
+        }
+        // back over the palette: no node
+        dragFilter({ org.cloudea.wirelesslogistics.client.editor.NodePalette.rowPositions["filter"]!!.first }, { canvasY(0.9f) })
+        step(3) { Input.holding = false }
+        step(10) {
+            check(tile.graph.nodes.count { it is FilterNode } == filtersBefore, "a drop outside the canvas adds nothing")
+        }
+
+        // 8f. Pictures for the guide: the reactor regulator of the Logic page, on real Draconic blocks
+        if (org.cloudea.wirelesslogistics.integration.draconic.DraconicCompat.isLoaded) reactorRegulatorImage()
+
+        // 9. Gallery: every node type on the canvas without overlaps, and the properties of each one, so the
+        // screenshots show whether everything fits (run with ru_ru and en_us)
+        gallery("1600", 1600, 900)
+        gallery("1280", 1280, 720)
+        step(5) { GLFW.glfwSetWindowSize(mc.window.window, 1600, 900) }
+
+        step(20) {
+            screen?.onClose()
+            log("== ${if (failures == 0) "PASSED" else "FAILED ($failures)"} ==")
+            File(mc.gameDirectory, "autotest-report.txt").writeText(report.toString())
+            Input.uninstall()
+            mc.stop()
+        }
+    }
+
+    /** Nodes of the gallery, by page, and where each one goes on its page **/
+    private val galleryPages = ArrayList<List<Node>>()
+    private val galleryPositions = HashMap<Int, Pair<Float, Float>>()
+
+    private fun gallery(name: String, windowWidth: Int, windowHeight: Int) {
+        step(5) { GLFW.glfwSetWindowSize(mc.window.window, windowWidth, windowHeight) }
+        step(20) {
+            inFrame {
+                val graph = tile.graph
+                graph.nodes.map { it.id }.forEach(graph::removeNode)
+                for (type in ModNodes.all) {
+                    val node = type.create()
+                    graph.addNode(node)
+                    ImNodes.setNodeScreenSpacePos(node.id, canvasX(0.02f), canvasY(0.02f))
+                }
+                screen!!.window.showPalette = true
+                screen!!.window.showProperties = true
+            }
+        }
+        step(5) {
+            inFrame {
+                // a row layout with the sizes imnodes measured last frame
+                galleryPages.clear()
+                galleryPositions.clear()
+                val editor = screen!!.editor
+                val gap = 24f
+                val left = editor.canvasX + gap
+                val top = editor.canvasY + gap
+                var x = left
+                var y = top
+                var rowHeight = 0f
+                var page = ArrayList<Node>()
+                for (node in tile.graph.nodes.sortedBy { it.id }) {
+                    val w = ImNodes.getNodeDimensionsX(node.id)
+                    val h = ImNodes.getNodeDimensionsY(node.id)
+                    check(w < editor.canvasWidth * 0.6f, "${node.name} is not too wide (${w.toInt()} px)")
+                    if (x + w > editor.canvasX + editor.canvasWidth - gap) {
+                        x = left
+                        y += rowHeight + gap
+                        rowHeight = 0f
+                    }
+                    if (y + h > editor.canvasY + editor.canvasHeight - gap && page.isNotEmpty()) {
+                        galleryPages += page
+                        page = ArrayList()
+                        x = left
+                        y = top
+                        rowHeight = 0f
+                    }
+                    page += node
+                    galleryPositions[node.id] = x to y
+                    x += w + gap
+                    rowHeight = maxOf(rowHeight, h)
+                }
+                if (page.isNotEmpty()) galleryPages += page
+                log("gallery $name: ${tile.graph.nodes.size} nodes on ${galleryPages.size} pages")
+            }
+        }
+        for (page in 0 until 4) {
+            step(3) { if (page < galleryPages.size) inFrame { showGalleryPage(page) } }
+            step(5) { if (page < galleryPages.size) screenshot("g${name}_page$page") }
+        }
+        // properties of every node type: select it by clicking its title
+        for (index in ModNodes.all.indices) {
+            step(3) {
+                val node = tile.graph.nodes.sortedBy { it.id }.getOrNull(index) ?: return@step
+                val page = galleryPages.indexOfFirst { node in it }
+                if (page >= 0) inFrame { showGalleryPage(page) }
+            }
+            step(3) {
+                val node = tile.graph.nodes.sortedBy { it.id }.getOrNull(index) ?: return@step
+                val (x, y) = galleryPositions[node.id] ?: return@step
+                Input.click(GLFW.GLFW_MOUSE_BUTTON_LEFT, x + 30f, y + 8f)
+            }
+            step(5) {
+                val node = tile.graph.nodes.sortedBy { it.id }.getOrNull(index) ?: return@step
+                screenshot("g${name}_props_${ModNodes.typeOf(node)?.key}")
+            }
+        }
+    }
+
+    private fun showGalleryPage(page: Int) {
+        for ((index, nodes) in galleryPages.withIndex()) for (node in nodes) {
+            val (x, y) = galleryPositions[node.id] ?: continue
+            if (index == page) ImNodes.setNodeScreenSpacePos(node.id, x, y)
+            else ImNodes.setNodeScreenSpacePos(node.id, x + 20_000f, y)
+        }
+    }
+
+    private val width: Float get() = IntArray(1).also { w -> GLFW.glfwGetWindowSize(mc.window.window, w, IntArray(1)) }[0].toFloat()
+    private val height: Float get() = IntArray(1).also { h -> GLFW.glfwGetWindowSize(mc.window.window, IntArray(1), h) }[0].toFloat()
+
+    /** A point of the node canvas, as fractions of its size (the side panels are not part of it) */
+    private fun canvasX(fraction: Float): Float = screen!!.editor.let { it.canvasX + it.canvasWidth * fraction }
+    private fun canvasY(fraction: Float): Float = screen!!.editor.let { it.canvasY + it.canvasHeight * fraction }
+
+    /** x, y, width, height of a node on the screen **/
+    private fun nodeRect(id: Int) = floatArrayOf(
+        ImNodes.getNodeScreenSpacePosX(id), ImNodes.getNodeScreenSpacePosY(id),
+        ImNodes.getNodeDimensionsX(id), ImNodes.getNodeDimensionsY(id),
+    )
+
+    /**
+     * Saves the part of the window around [rects] (x, y, width, height in imgui units) as guide-images/<name>_<lang>.png,
+     * to be copied into the guide.
+     */
+    private fun guideImage(name: String, vararg rects: FloatArray?) {
+        val boxes = rects.filterNotNull()
+        if (boxes.isEmpty()) return
+        val margin = 16f
+        val target = mc.mainRenderTarget
+        val scale = target.width / ImGui.getIO().displaySizeX
+        val left = ((boxes.minOf { it[0] } - margin) * scale).toInt().coerceIn(0, target.width - 1)
+        val top = ((boxes.minOf { it[1] } - margin) * scale).toInt().coerceIn(0, target.height - 1)
+        val right = ((boxes.maxOf { it[0] + it[2] } + margin) * scale).toInt().coerceIn(left + 1, target.width)
+        val bottom = ((boxes.maxOf { it[1] + it[3] } + margin) * scale).toInt().coerceIn(top + 1, target.height)
+        val language = mc.languageManager.selected
+        val file = File(mc.gameDirectory, "guide-images/${name}_$language.png")
+        file.parentFile.mkdirs()
+        Screenshot.takeScreenshot(target).use { full ->
+            com.mojang.blaze3d.platform.NativeImage(right - left, bottom - top, false).use { part ->
+                full.copyRect(part, left, top, 0, 0, right - left, bottom - top, false, false)
+                part.writeToFile(file)
+            }
+        }
+        log("guide image ${file.name} ${right - left}x${bottom - top}")
+    }
+
+    /** An ME network next to the controller with iron and water in it, searched from an ME Craft node **/
+    private fun meSearch() {
+        fun energy() = controllerPos.offset(4, 0, -9)
+        fun drive() = controllerPos.offset(5, 0, -9)
+        fun ae2(id: String) = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ae2", id))
+        lateinit var craft: org.cloudea.wirelesslogistics.integration.ae2.MeCraftNode
+        // the integrated server is paused behind the editor, and AE2 builds its networks in server ticks
+        step(5) { screen?.onClose() }
+        step(5) {
+            onServer { level ->
+                level.setBlockAndUpdate(energy(), ae2("creative_energy_cell").defaultBlockState())
+                level.setBlockAndUpdate(drive(), ae2("drive").defaultBlockState())
+                val drive = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, drive(), null)!!
+                for ((slot, cell) in listOf("item_storage_cell_1k", "fluid_storage_cell_1k").withIndex()) {
+                    drive.insertItem(slot, net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("ae2", cell))), false)
+                }
+            }
+        }
+        step(40) {
+            onServer { level ->
+                val host = appeng.api.networking.GridHelper.getNodeHost(level, drive())
+                val grid = net.minecraft.core.Direction.entries.firstNotNullOfOrNull { host?.getGridNode(it) }?.grid ?: return@onServer "no grid"
+                val storage = grid.storageService.inventory
+                val source = org.cloudea.wirelesslogistics.integration.ae2.MeNetwork.source
+                storage.insert(appeng.api.stacks.AEItemKey.of(net.minecraft.world.item.Items.IRON_INGOT), 250, appeng.api.config.Actionable.MODULATE, source)
+                storage.insert(appeng.api.stacks.AEItemKey.of(net.minecraft.world.item.Items.REDSTONE), 64, appeng.api.config.Actionable.MODULATE, source)
+                storage.insert(appeng.api.stacks.AEFluidKey.of(net.minecraft.world.level.material.Fluids.WATER), 4000, appeng.api.config.Actionable.MODULATE, source)
+                "stored"
+            }.whenComplete { result, error -> log("ME network for the search: ${result ?: error}") }
+        }
+        step(10) { ClientHooks.openControllerScreen(tile) }
+        step(20) {
+            inFrame {
+                val graph = tile.graph
+                graph.nodes.map { it.id }.forEach(graph::removeNode)
+                screen!!.editor.setZoom(1f)
+                val block = add(BlockNode(), 0.05f, 0.1f).apply { Position.value = drive() }
+                craft = add(org.cloudea.wirelesslogistics.integration.ae2.MeCraftNode(), 0.35f, 0.1f)
+                graph.link(craft.Network, block.Link)
+                screen!!.editor.pushUpdate()
+            }
+        }
+        step(20) {
+            inFrame {
+                ItemPicker.popupRect = null
+                ItemPicker.openQuery = ""
+                ItemPicker.openRequest = craft.Item.id
+            }
+        }
+        step(40) {
+            val answer = ItemPicker.networkAnswer(craft.id)
+            check(answer != null && answer.online, "the server answers what the ME network holds ($answer)")
+            check(answer?.entries?.any { it.id == "minecraft:iron_ingot" && it.amount == 250L } == true, "the answer has the 250 iron ingots")
+            check(answer?.entries?.any { it.id == "minecraft:water" && it.fluid } == true, "and the water")
+            guideImage("me_search", nodeRect(craft.id), ItemPicker.popupRect)
+        }
+        step(5) { Input.key(GLFW.GLFW_KEY_ENTER) }
+        step(10) {
+            // the network's biggest stock comes first
+            check(craft.Item.value == "minecraft:iron_ingot", "Enter picks what the network holds most of (${craft.Item.value})")
+            onServer { level -> listOf(energy(), drive()).forEach { level.removeBlock(it, false) } }
+        }
+    }
+
+    /** The reactor regulator of the guide's Logic page, laid out in columns and saved as a guide image **/
+    private fun reactorRegulatorImage() {
+        val columns = ArrayList<List<Node>>()
+        fun base() = controllerPos.offset(-6, 0, -6)
+        val blocks = listOf("reactor_core", "creative_op_capacitor", "reactor_injector", "reactor_stabilizer", "energy_core")
+        step(5) {
+            onServer { level ->
+                for ((index, id) in blocks.withIndex()) {
+                    val block = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("draconicevolution", id))
+                    level.setBlockAndUpdate(base().east(index * 2), block.defaultBlockState())
+                }
+                blocks.indices.joinToString { level.getBlockState(base().east(it * 2)).block.descriptionId }
+            }.whenComplete { placed, error -> log("draconic blocks for the picture: ${placed ?: error}") }
+            // the integrated server is paused behind the editor and sends no block changes: the client gets them here
+            for ((index, id) in blocks.withIndex()) {
+                val block = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("draconicevolution", id))
+                mc.level!!.setBlock(base().east(index * 2), block.defaultBlockState(), 3)
+            }
+        }
+        step(10) {
+            inFrame {
+                val graph = tile.graph
+                graph.nodes.map { it.id }.forEach(graph::removeNode)
+                screen!!.window.showPalette = false
+                screen!!.window.showProperties = false
+                fun <T : Node> n(node: T): T = node.also(graph::addNode)
+                fun block(index: Int, face: net.minecraft.core.Direction? = null) = n(BlockNode()).apply {
+                    Position.value = base().east(index * 2)
+                    if (face != null) Face.value = face
+                }
+                fun math(op: String, a: Float? = null, b: Float? = null) = n(MathNode()).apply {
+                    Operator.value = MathNode.OPERATORS.indexOf(op)
+                    if (a != null) A.value = a
+                    if (b != null) B.value = b
+                }
+                val tick = n(TickNode()).apply { Rate.value = 5 }
+                val core = block(0)
+                val feed = block(1)
+                val injector = block(2, net.minecraft.core.Direction.UP)
+                val stabilizer = block(3)
+                val energyCore = block(4)
+                val reactor = n(ReactorNode())
+                val compare = n(CompareNode()).apply { Operator.value = CompareNode.OPERATORS.indexOf("lt"); B.value = 20 }
+                val shutdown = n(ReactorControlNode())
+                val fieldRate = math("mul", b = 10f)
+                val inject = n(MoveOpNode())
+                val generated = math("mul", b = 5f)
+                val error = math("sub", a = 8000f)
+                val stepNode = math("mul", b = 100f)
+                val sum = math("add")
+                val rate = math("max", b = 0f)
+                val extract = n(MoveOpNode())
+                graph.link(reactor.DoAction, tick.OnTick)
+                graph.link(reactor.Reactor, core.Link)
+                graph.link(fieldRate.DoAction, reactor.PassEvent)
+                graph.link(fieldRate.A, reactor.FieldDrain)
+                graph.link(inject.DoAction, fieldRate.PassEvent)
+                graph.link(inject.Rate, fieldRate.Result)
+                graph.link(inject.From, feed.Link)
+                graph.link(inject.To, injector.Link)
+                graph.link(generated.DoAction, inject.PassEvent)
+                graph.link(generated.A, reactor.Generation)
+                graph.link(error.DoAction, generated.PassEvent)
+                graph.link(error.B, reactor.Temperature)
+                graph.link(stepNode.DoAction, error.PassEvent)
+                graph.link(stepNode.A, error.Result)
+                graph.link(sum.DoAction, stepNode.PassEvent)
+                graph.link(sum.A, generated.Result)
+                graph.link(sum.B, stepNode.Result)
+                graph.link(rate.DoAction, sum.PassEvent)
+                graph.link(rate.A, sum.Result)
+                graph.link(extract.DoAction, rate.PassEvent)
+                graph.link(extract.Rate, rate.Result)
+                graph.link(extract.From, stabilizer.Link)
+                graph.link(extract.To, energyCore.Link)
+                graph.link(compare.DoAction, extract.PassEvent)
+                graph.link(compare.A, reactor.Field)
+                graph.link(shutdown.DoAction, compare.WhenTrue)
+                graph.link(shutdown.Reactor, core.Link)
+                columns.clear()
+                columns += listOf(tick, core, feed)
+                columns += listOf(reactor, generated, injector)
+                columns += listOf(fieldRate, inject, error)
+                columns += listOf(stepNode, sum, rate)
+                columns += listOf(extract, stabilizer, energyCore)
+                columns += listOf(compare, shutdown)
+                for (node in graph.nodes) ImNodes.setNodeScreenSpacePos(node.id, canvasX(0.02f), canvasY(0.02f))
+                screen!!.editor.setZoom(0.75f)
+            }
+        }
+        step(10) {
+            inFrame {
+                // columns with the sizes imnodes measured last frame
+                val gapX = 36f
+                val gapY = 20f
+                var x = canvasX(0f) + 24f
+                for (column in columns) {
+                    var y = canvasY(0f) + 24f
+                    for (node in column) {
+                        ImNodes.setNodeScreenSpacePos(node.id, x, y)
+                        y += ImNodes.getNodeDimensionsY(node.id) + gapY
+                    }
+                    x += column.maxOf { ImNodes.getNodeDimensionsX(it.id) } + gapX
+                }
+            }
+        }
+        step(10) {
+            val rects = tile.graph.nodes.map { nodeRect(it.id) }
+            val editor = screen!!.editor
+            check(rects.all { it[0] + it[2] <= editor.canvasX + editor.canvasWidth && it[1] + it[3] <= editor.canvasY + editor.canvasHeight },
+                "the reactor regulator fits on the canvas")
+            guideImage("reactor_regulator", *rects.toTypedArray())
+        }
+        step(5) {
+            inFrame {
+                screen!!.editor.setZoom(1f)
+                screen!!.window.showPalette = true
+                screen!!.window.showProperties = true
+            }
+            onServer { level -> for (index in blocks.indices) level.removeBlock(base().east(index * 2), false) }
+            for (index in blocks.indices) mc.level!!.removeBlock(base().east(index * 2), false)
+        }
+    }
+
+    /** Creates a node like the "add node" menu does, at a fraction of the canvas */
+    private fun <T : Node> add(node: T, x: Float, y: Float): T {
+        tile.graph.addNode(node)
+        ImNodes.setNodeScreenSpacePos(node.id, canvasX(x), canvasY(y))
+        return node
+    }
+
+    /** Runs inside the next imgui frame of the editor, with its node editor context active */
+    private fun inFrame(task: () -> Unit) {
+        val current = screen ?: return fail("no editor open for a frame task")
+        current.editor.frameTasks.add(task)
+    }
+
+    private fun <T> onServer(task: (net.minecraft.server.level.ServerLevel) -> T): CompletableFuture<T> {
+        val server = mc.singleplayerServer!!
+        return server.submit<T> { task(server.overworld()) }
+    }
+
+    /** A clipboard graph with the type of its first node replaced by one that does not exist **/
+    private fun forgeType(compressed: ByteArray): ByteArray {
+        val root = net.minecraft.nbt.NbtIo.readCompressed(java.io.ByteArrayInputStream(compressed), net.minecraft.nbt.NbtAccounter.unlimitedHeap())
+        root.getList("nodes", 10).getCompound(0).putString("type", "give_me_diamonds")
+        val out = java.io.ByteArrayOutputStream()
+        net.minecraft.nbt.NbtIo.writeCompressed(root, out)
+        return out.toByteArray()
+    }
+
+    /** Moves the player on the server, the client follows **/
+    private fun teleport(to: Vec3) {
+        onServer { level ->
+            val player = level.players().first()
+            player.teleportTo(level, to.x, to.y, to.z, player.yRot, player.xRot)
+        }
+    }
+
+    private fun screenshot(name: String) {
+        Screenshot.grab(mc.gameDirectory, "wl_$name.png", mc.mainRenderTarget) { }
+        log("screenshot wl_$name.png")
+    }
+
+    private fun check(condition: Boolean, what: String) {
+        if (condition) log("PASS $what") else fail(what)
+    }
+
+    private fun fail(what: String) {
+        failures++
+        log("FAIL $what")
+    }
+
+    private fun log(line: String) {
+        report.appendLine(line)
+        println("[autotest] $line")
+    }
+
+    /**
+     * Virtual mouse/keyboard fed into imgui through [Gui.inputHook], independent of the window focus.
+     */
+    private object Input {
+        private var x = -1f
+        private var y = -1f
+        private val buttonFrames = IntArray(5)
+        private val keyFrames = HashMap<Int, Int>()
+
+        init {
+            Gui.inputHook = ::apply
+        }
+
+        fun click(button: Int, x: Float, y: Float) {
+            this.x = x
+            this.y = y
+            buttonFrames[button] = 3
+        }
+
+        fun key(key: Int) {
+            keyFrames[key] = 3
+        }
+
+        /** Left button held down (a drag) while true **/
+        var holding = false
+        var shift = false
+
+        fun moveTo(x: Float, y: Float) {
+            this.x = x
+            this.y = y
+        }
+
+        fun uninstall() {
+            Gui.inputHook = null
+        }
+
+        private fun apply() {
+            val io = ImGui.getIO()
+            if (x >= 0) io.setMousePos(x, y)
+            io.keyShift = shift
+            for (button in buttonFrames.indices) {
+                io.setMouseDown(button, buttonFrames[button] > 1 || (button == 0 && holding))
+                if (buttonFrames[button] > 0) buttonFrames[button]--
+            }
+            for ((key, frames) in keyFrames.entries.toList()) {
+                io.setKeysDown(key, frames > 1)
+                if (frames <= 1) keyFrames.remove(key) else keyFrames[key] = frames - 1
+            }
+        }
+    }
+}

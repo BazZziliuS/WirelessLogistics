@@ -1,0 +1,29 @@
+# eclipse
+bin
+*.launch
+.settings
+.metadata
+.classpath
+.project
+
+# idea
+out
+*.ipr
+*.iws
+*.iml
+.idea
+
+# gradle
+build
+.gradle
+.kotlin
+
+# other
+eclipse
+run
+runs
+run-data
+run-autotest
+run-loadtest
+
+repo

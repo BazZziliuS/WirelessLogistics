@@ -1,0 +1,573 @@
+package org.cloudea.wirelesslogistics.client.editor
+
+import imgui.ImGui
+import imgui.extension.imnodes.ImNodes
+import imgui.extension.imnodes.ImNodesContext
+import imgui.extension.imnodes.flag.ImNodesColorStyle
+import imgui.extension.imnodes.flag.ImNodesMiniMapLocation
+import imgui.flag.ImGuiCol
+import imgui.flag.ImGuiFocusedFlags
+import imgui.flag.ImGuiInputTextFlags
+import imgui.flag.ImGuiMouseButton
+import imgui.flag.ImGuiStyleVar
+import imgui.type.ImInt
+import imgui.type.ImString
+import org.cloudea.wirelesslogistics.block.entity.ControllerBlockEntity
+import org.cloudea.wirelesslogistics.client.imgui.Gui
+import org.cloudea.wirelesslogistics.client.imgui.Icons
+import org.cloudea.wirelesslogistics.client.imgui.Theme
+import org.cloudea.wirelesslogistics.client.imgui.dp
+import org.cloudea.wirelesslogistics.client.imgui.textWidth
+import org.cloudea.wirelesslogistics.config.ClientConfig
+import org.cloudea.wirelesslogistics.config.ServerConfig
+import org.cloudea.wirelesslogistics.graph.Graph
+import org.cloudea.wirelesslogistics.graph.node.Node
+import org.cloudea.wirelesslogistics.graph.node.utilities.VarNode
+import org.cloudea.wirelesslogistics.graph.pin.Pin
+import org.cloudea.wirelesslogistics.graph.pin.VarPin
+import org.cloudea.wirelesslogistics.registry.NodeType
+import org.lwjgl.glfw.GLFW
+import java.util.Queue
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import net.minecraft.client.Minecraft
+
+/**
+ * The node canvas: draws the graph with imnodes and turns the player's input into graph changes.
+ */
+class GraphEditor(private val tile: ControllerBlockEntity, private val context: ImNodesContext) {
+    private val graph: Graph get() = tile.graph
+    private val linkStart = ImInt()
+    private val linkEnd = ImInt()
+    private val search = ImString(64)
+    private val openedAt = System.currentTimeMillis()
+
+    /** Screen rectangle of the canvas, from the last frame **/
+    internal var canvasX = 0f
+        private set
+    internal var canvasY = 0f
+        private set
+    internal var canvasWidth = 0f
+        private set
+    internal var canvasHeight = 0f
+        private set
+
+    var showMiniMap = ClientConfig.showMiniMap
+
+    /** Zoom of the canvas, 1 = the normal UI size **/
+    var zoom = ClientConfig.zoom.coerceIn(ClientConfig.MIN_ZOOM, ClientConfig.MAX_ZOOM)
+        private set
+
+    /** A note for the status bar (refused changes, limits), until [messageUntil] **/
+    var message: String? = null
+        private set
+    var messageIsError = false
+        private set
+    private var messageUntil = 0L
+
+    /** Pin a link was dragged from and dropped on the empty canvas, new nodes get connected to it **/
+    private var droppedFrom: Pin? = null
+
+    /** Where the "add node" menu was opened, new nodes go there **/
+    private var menuX = 0f
+    private var menuY = 0f
+
+    /** Last time the graph was sent to the server, for the status bar **/
+    var lastSync = 0L
+        private set
+
+    /** Tasks that need the node editor context of this screen, run at the start of the next frame (used by tests) **/
+    internal val frameTasks: Queue<() -> Unit> = ConcurrentLinkedQueue()
+
+    val selectedNodes: IntArray
+        get() {
+            val count = ImNodes.numSelectedNodes()
+            return if (count > 0) IntArray(count).also(ImNodes::getSelectedNodes) else IntArray(0)
+        }
+
+    private val selectedLinks: IntArray
+        get() {
+            val count = ImNodes.numSelectedLinks()
+            return if (count > 0) IntArray(count).also(ImNodes::getSelectedLinks) else IntArray(0)
+        }
+
+    /** Draws the canvas into the current window, filling the available space **/
+    fun render() {
+        while (true) (frameTasks.poll() ?: break).invoke()
+        canvasX = ImGui.getCursorScreenPosX()
+        canvasY = ImGui.getCursorScreenPosY()
+        canvasWidth = ImGui.getContentRegionAvailX()
+        canvasHeight = ImGui.getContentRegionAvailY()
+
+        NodeRenderer.context.selectedNodes = selectedNodes.toHashSet()
+        Theme.pushNodeColors()
+        // Everything inside the editor follows the zoom: imnodes sizes, the font, widget sizes and paddings
+        Gui.applyNodeStyle(zoom)
+        Gui.pushCanvasFont(zoom)
+        val style = ImGui.getStyle()
+        ImGui.pushStyleVar(ImGuiStyleVar.FramePadding, style.framePaddingX * zoom, style.framePaddingY * zoom)
+        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, style.itemSpacingX * zoom, style.itemSpacingY * zoom)
+        ImGui.pushStyleVar(ImGuiStyleVar.ItemInnerSpacing, style.itemInnerSpacingX * zoom, style.itemInnerSpacingY * zoom)
+        ImGui.pushStyleVar(ImGuiStyleVar.FrameRounding, style.frameRounding * zoom)
+        Gui.contentZoom = zoom
+        val framePaddingX = style.framePaddingX
+        val framePaddingY = style.framePaddingY
+        ImNodes.beginNodeEditor()
+        // imnodes sets the frame padding to 1 px for its canvas: fields and combo boxes in nodes would have
+        // their text against the border
+        ImGui.pushStyleVar(ImGuiStyleVar.FramePadding, framePaddingX, framePaddingY)
+        // drawn inside the editor, the editor's own background would cover it otherwise
+        if (graph.nodes.isEmpty()) drawEmptyHint()
+        graph.takeMeta { meta, savedScale ->
+            val ini = editorIniFor(meta, graph.nodes.mapTo(HashSet()) { node -> node.id })
+            ImNodes.loadEditorStateFromIniString(context, ini, ini.length)
+            // positions were saved at another UI scale or zoom (another player, another monitor): spread them to ours
+            val ratio = if (savedScale > 0f) Gui.scale * zoom / savedScale else 1f
+            if (abs(ratio - 1f) > 0.01f) for (node in graph.nodes) {
+                ImNodes.setNodeGridSpacePos(node.id, ImNodes.getNodeGridSpacePosX(node.id) * ratio, ImNodes.getNodeGridSpacePosY(node.id) * ratio)
+            }
+        }
+        snapDraggedNodes()
+        graph.iterate(NodeRenderer::render)
+        graph.iterateLinks { linkId, input, output ->
+            // a link has the color of the value flowing through it
+            val color = NodeStyle.pinColor(output)
+            ImNodes.pushColorStyle(ImNodesColorStyle.Link, Theme.rgba(Theme.mix(color, Theme.CANVAS, 0.25f)))
+            ImNodes.pushColorStyle(ImNodesColorStyle.LinkHovered, Theme.rgba(color))
+            ImNodes.link(linkId, input.id, output.id)
+            ImNodes.popColorStyle()
+            ImNodes.popColorStyle()
+        }
+        if (showMiniMap && graph.nodes.isNotEmpty()) ImNodes.miniMap(0.18f, ImNodesMiniMapLocation.BottomRight)
+        val editorHovered = ImNodes.isEditorHovered()
+        ImGui.popStyleVar()
+        ImNodes.endNodeEditor()
+        trackNodeDrag()
+        Gui.contentZoom = 1f
+        ImGui.popStyleVar(4)
+        ImGui.popFont()
+        Theme.popNodeColors()
+
+        handleLinks()
+        handleZoom(editorHovered)
+        handleShortcuts()
+        handleContextMenus(editorHovered)
+        drawPinTooltip()
+        syncValueEdits()
+    }
+
+    // Shift + drag snaps the dragged nodes to the grid. imnodes moves nodes by the mouse delta of each frame, so
+    // the snapped position is worked out from where the drag started, small moves are not lost to the rounding.
+    private var pressedOnNode = false
+    private var dragMouseX = 0f
+    private var dragMouseY = 0f
+    private var dragStart: Map<Int, Pair<Float, Float>>? = null
+
+    /** After the editor (imnodes only answers selection and hover questions there): starts and ends a drag **/
+    private fun trackNodeDrag() {
+        if (ImGui.isMouseClicked(0)) {
+            pressedOnNode = ImNodes.getHoveredPin() == -1 && ImNodes.getHoveredNode() != -1 && !ImGui.isAnyItemHovered()
+            dragStart = null
+        }
+        if (!ImGui.isMouseDown(0)) {
+            pressedOnNode = false
+            dragStart = null
+        }
+        if (pressedOnNode && dragStart == null && ImGui.isMouseDragging(0, 1f)) {
+            dragStart = selectedNodes.associateWith { ImNodes.getNodeGridSpacePosX(it) to ImNodes.getNodeGridSpacePosY(it) }
+            dragMouseX = ImGui.getMousePosX()
+            dragMouseY = ImGui.getMousePosY()
+        }
+    }
+
+    /** Inside the editor, before the nodes are drawn, so the snapped position is what shows this frame **/
+    private fun snapDraggedNodes() {
+        val start = dragStart ?: return
+        if (!ImGui.getIO().keyShift) return
+        val grid = ImNodes.getStyle().gridSpacing
+        val dx = ImGui.getMousePosX() - dragMouseX
+        val dy = ImGui.getMousePosY() - dragMouseY
+        for ((id, pos) in start) {
+            ImNodes.setNodeGridSpacePos(id, snap(pos.first + dx, grid), snap(pos.second + dy, grid))
+        }
+    }
+
+    private fun snap(value: Float, grid: Float) = kotlin.math.round(value / grid) * grid
+
+    /** Sends the graph, with the node positions, to the server **/
+    fun pushUpdate() {
+        graph.setMeta(ImNodes.saveEditorStateToIniString(context), Gui.scale * zoom)
+        tile.pushGraph()
+        lastSync = System.currentTimeMillis()
+    }
+
+    /** Adds a node of [type] at the given screen position, or the middle of the canvas **/
+    fun createNode(type: NodeType<*>, x: Float = canvasX + canvasWidth / 2f, y: Float = canvasY + canvasHeight / 3f): Node? {
+        if (graph.nodes.size >= ServerConfig.maxNodes) {
+            showMessage(EditorLang.text("limit.nodes", ServerConfig.maxNodes), error = true)
+            return null
+        }
+        if (!ServerConfig.isEnabled(type)) return null
+        val node = type.create()
+        val from = droppedFrom
+        if (from != null && node is VarNode && from is VarPin) {
+            node.type = from.type
+            node.output.type = from.type
+        }
+        graph.addNode(node)
+        ImNodes.setNodeScreenSpacePos(node.id, x, y)
+        if (from != null) {
+            connectToNewNode(from, node)
+            droppedFrom = null
+        }
+        pushUpdate()
+        return node
+    }
+
+    /** Copies the selected nodes, or the whole graph when nothing is selected, to the system clipboard **/
+    fun copySelection() {
+        val selected = selectedNodes.toHashSet()
+        val nodes = graph.nodes.filter { selected.isEmpty() || it.id in selected }.sortedBy { it.id }
+        if (nodes.isEmpty()) return
+        Minecraft.getInstance().keyboardHandler.clipboard = GraphClipboard.encode(graph, nodes) { node ->
+            ImNodes.getNodeScreenSpacePosX(node.id) to ImNodes.getNodeScreenSpacePosY(node.id)
+        }
+        showMessage(EditorLang.count(if (selected.isEmpty()) "copy.all" else "copy.selection", nodes.size))
+    }
+
+    /** Copies of [nodes] next to them, with the links between them, checked like a paste **/
+    fun duplicate(nodes: List<org.cloudea.wirelesslogistics.graph.node.Node>) {
+        if (nodes.isEmpty()) return
+        val position = { node: org.cloudea.wirelesslogistics.graph.node.Node ->
+            ImNodes.getNodeScreenSpacePosX(node.id) to ImNodes.getNodeScreenSpacePosY(node.id)
+        }
+        val text = GraphClipboard.encode(graph, nodes.sortedBy { it.id }, position)
+        val x = nodes.minOf { position(it).first } + 32.dp
+        val y = nodes.minOf { position(it).second } + 32.dp
+        val result = GraphClipboard.paste(graph, text) { node, dx, dy -> ImNodes.setNodeScreenSpacePos(node.id, x + dx, y + dy) }
+        showMessage(result.message, error = !result.ok)
+        if (result.ok) pushUpdate()
+    }
+
+    /** The whole graph in the clipboard format, for a saved preset **/
+    fun encodeAll(): String? {
+        val nodes = graph.nodes.sortedBy { it.id }
+        if (nodes.isEmpty()) return null
+        return GraphClipboard.encode(graph, nodes) { node ->
+            ImNodes.getNodeScreenSpacePosX(node.id) to ImNodes.getNodeScreenSpacePosY(node.id)
+        }
+    }
+
+    /** Pastes nodes from the clipboard at the mouse, after checking them (see [GraphClipboard]) **/
+    fun paste(text: String? = Minecraft.getInstance().keyboardHandler.clipboard, replace: Boolean = false) {
+        val mouseX = ImGui.getMousePosX()
+        val mouseY = ImGui.getMousePosY()
+        val overCanvas = !replace && mouseX in canvasX..canvasX + canvasWidth && mouseY in canvasY..canvasY + canvasHeight
+        val x = if (overCanvas) mouseX else canvasX + canvasWidth / 8f
+        val y = if (overCanvas) mouseY else canvasY + canvasHeight / 8f
+        val result = GraphClipboard.paste(graph, text, replace) { node, dx, dy ->
+            ImNodes.setNodeScreenSpacePos(node.id, x + dx, y + dy)
+        }
+        showMessage(result.message, error = !result.ok)
+        if (result.ok) pushUpdate()
+    }
+
+    fun deleteSelection() {
+        val nodes = selectedNodes
+        val links = selectedLinks
+        if (nodes.isEmpty() && links.isEmpty()) return
+        links.forEach(graph::unlink)
+        nodes.forEach(graph::removeNode)
+        ImNodes.clearNodeSelection()
+        ImNodes.clearLinkSelection()
+        pushUpdate()
+    }
+
+    fun focusSelection() {
+        val target = selectedNodes.firstOrNull() ?: graph.nodes.firstOrNull()?.id ?: return
+        ImNodes.editorMoveToNode(target)
+    }
+
+    fun resetView() {
+        setZoom(1f)
+        ImNodes.editorResetPanning(0f, 0f)
+    }
+
+    fun showMessage(text: String, error: Boolean = false) {
+        message = text
+        messageIsError = error
+        messageUntil = System.currentTimeMillis() + 6000
+    }
+
+    /** Drops the status bar message once it is old **/
+    fun expireMessage() {
+        if (message != null && System.currentTimeMillis() > messageUntil) message = null
+    }
+
+    /**
+     * Zooms to [value] around the screen point ([anchorX], [anchorY]), which stays where it is: the nodes move
+     * towards or away from it, imnodes itself has no zoom.
+     */
+    fun setZoom(value: Float, anchorX: Float = canvasX + canvasWidth / 2f, anchorY: Float = canvasY + canvasHeight / 2f) {
+        val target = ((value * 20f).roundToInt() / 20f).coerceIn(ClientConfig.MIN_ZOOM, ClientConfig.MAX_ZOOM)
+        if (abs(target - zoom) < 0.001f) return
+        val ratio = target / zoom
+        for (node in graph.nodes) {
+            val x = ImNodes.getNodeScreenSpacePosX(node.id)
+            val y = ImNodes.getNodeScreenSpacePosY(node.id)
+            ImNodes.setNodeScreenSpacePos(node.id, anchorX + (x - anchorX) * ratio, anchorY + (y - anchorY) * ratio)
+        }
+        zoom = target
+    }
+
+    fun zoomIn() = setZoom(zoom * ZOOM_STEP)
+
+    fun zoomOut() = setZoom(zoom / ZOOM_STEP)
+
+    /** The mouse wheel zooms around the mouse, like in most node editors **/
+    private fun handleZoom(editorHovered: Boolean) {
+        val wheel = ImGui.getIO().mouseWheel
+        if (wheel == 0f || !editorHovered || ImGui.isPopupOpen("", imgui.flag.ImGuiPopupFlags.AnyPopupId)) return
+        setZoom(zoom * ZOOM_STEP.pow(wheel), ImGui.getMousePosX(), ImGui.getMousePosY())
+    }
+
+    private fun handleLinks() {
+        if (ImNodes.isLinkCreated(linkStart, linkEnd)) {
+            val output = graph.findByOutputId(linkStart.get())
+            val input = graph.findByInputId(linkEnd.get())
+            if (output != null && input != null) {
+                if (graph.links.size >= ServerConfig.maxLinks) {
+                    showMessage(EditorLang.text("limit.links", ServerConfig.maxLinks), error = true)
+                } else {
+                    graph.link(input, output)
+                    pushUpdate()
+                }
+            }
+        }
+        if (ImNodes.isLinkDropped(linkStart, false)) {
+            val pin = graph.findByPin(linkStart.get())
+            if (pin != null) {
+                droppedFrom = pin
+                openAddMenu()
+            }
+        }
+    }
+
+    private fun handleShortcuts() {
+        if (ImGui.isAnyItemActive() || !ImGui.isWindowFocused(ImGuiFocusedFlags.ChildWindows)) return
+        if (ImGui.isKeyPressed(GLFW.GLFW_KEY_DELETE) || ImGui.isKeyPressed(GLFW.GLFW_KEY_BACKSPACE)) deleteSelection()
+        if (ImGui.isKeyPressed(GLFW.GLFW_KEY_F)) focusSelection()
+        if (ImGui.isKeyPressed(GLFW.GLFW_KEY_HOME)) resetView()
+        val ctrl = ImGui.getIO().keyCtrl
+        if (ctrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_C)) copySelection()
+        if (ctrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_V)) paste()
+        if (ctrl && (ImGui.isKeyPressed(GLFW.GLFW_KEY_EQUAL) || ImGui.isKeyPressed(GLFW.GLFW_KEY_KP_ADD))) zoomIn()
+        if (ctrl && (ImGui.isKeyPressed(GLFW.GLFW_KEY_MINUS) || ImGui.isKeyPressed(GLFW.GLFW_KEY_KP_SUBTRACT))) zoomOut()
+        if (ctrl && (ImGui.isKeyPressed(GLFW.GLFW_KEY_0) || ImGui.isKeyPressed(GLFW.GLFW_KEY_KP_0))) setZoom(1f)
+        if (ImGui.isKeyPressed(GLFW.GLFW_KEY_SPACE) || (ImGui.getIO().keyCtrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_N))) {
+            openAddMenu()
+        }
+    }
+
+    private fun openAddMenu() {
+        menuX = ImGui.getMousePosX()
+        menuY = ImGui.getMousePosY()
+        search.set("")
+        ImGui.openPopup(ADD_MENU)
+    }
+
+    private fun handleContextMenus(editorHovered: Boolean) {
+        // the click that opened the screen must not open a menu
+        if (ImGui.isMouseClicked(ImGuiMouseButton.Right) && System.currentTimeMillis() - openedAt > 100) {
+            val node = ImNodes.getHoveredNode()
+            val link = ImNodes.getHoveredLink()
+            when {
+                node != -1 -> {
+                    ImGui.getStateStorage().setInt(ImGui.getID(CONTEXT_TARGET), node)
+                    ImGui.openPopup(NODE_MENU)
+                }
+                link != -1 -> {
+                    ImGui.getStateStorage().setInt(ImGui.getID(CONTEXT_TARGET), link)
+                    ImGui.openPopup(LINK_MENU)
+                }
+                editorHovered -> {
+                    droppedFrom = null
+                    openAddMenu()
+                }
+            }
+        }
+
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 6.dp, 6.dp)
+        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, 6.dp, 4.dp)
+        if (ImGui.beginPopup(NODE_MENU)) {
+            val node = graph.findByNodeId(ImGui.getStateStorage().getInt(ImGui.getID(CONTEXT_TARGET)))
+            if (node == null) ImGui.closeCurrentPopup()
+            else {
+                ImGui.textDisabled(EditorLang.node(node.name))
+                ImGui.separator()
+                if (ImGui.menuItem("${Icons.CROSSHAIRS}  ${EditorLang.text("focus")}", "F")) ImNodes.editorMoveToNode(node.id)
+                if (ImGui.menuItem("${Icons.UNLINK}  ${EditorLang.text("disconnect")}", "", false, node.isLinked())) {
+                    disconnect(node)
+                    pushUpdate()
+                }
+                ImGui.separator()
+                if (ImGui.menuItem("${Icons.TRASH}  ${EditorLang.text("delete_node")}", "Del")) {
+                    graph.removeNode(node.id)
+                    pushUpdate()
+                }
+            }
+            ImGui.endPopup()
+        }
+        if (ImGui.beginPopup(LINK_MENU)) {
+            if (ImGui.menuItem("${Icons.UNLINK}  ${EditorLang.text("delete_link")}", "Del")) {
+                graph.unlink(ImGui.getStateStorage().getInt(ImGui.getID(CONTEXT_TARGET)))
+                pushUpdate()
+            }
+            ImGui.endPopup()
+        }
+        if (ImGui.beginPopup(ADD_MENU)) {
+            drawAddMenu()
+            ImGui.endPopup()
+        } else droppedFrom = null
+        ImGui.popStyleVar(2)
+    }
+
+    /** The "add node" menu: a search field and the node types by category **/
+    private fun drawAddMenu() {
+        val from = droppedFrom
+        ImGui.textDisabled(if (from == null) EditorLang.text("add_node") else EditorLang.text("add_connected", EditorLang.pin(from.name)))
+        if (ImGui.isWindowAppearing()) ImGui.setKeyboardFocusHere()
+        ImGui.setNextItemWidth(220.dp)
+        val enter = ImGui.inputTextWithHint("##search", "${Icons.SEARCH}  ${EditorLang.text("search")}", search, ImGuiInputTextFlags.EnterReturnsTrue)
+        ImGui.separator()
+
+        val query = search.get().trim()
+        val types = NodePalette.types.filter { from == null || compatiblePin(from, it.prototype) != null }
+        if (query.isNotEmpty() || from != null) {
+            val matches = types.filter { NodePalette.matches(it, query) }
+            if (matches.isEmpty()) ImGui.textDisabled(EditorLang.text("nothing_found"))
+            for ((index, type) in matches.withIndex()) {
+                if (NodePalette.item(type) || (enter && index == 0)) {
+                    createNode(type, menuX, menuY)
+                    ImGui.closeCurrentPopup()
+                    break
+                }
+            }
+            return
+        }
+        for ((category, inCategory) in NodePalette.byCategory) {
+            ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(Theme.categoryColor(category)))
+            ImGui.text(Icons.category(category))
+            ImGui.popStyleColor()
+            ImGui.sameLine()
+            if (ImGui.beginMenu("${EditorLang.category(category)}##$category")) {
+                for (type in inCategory) {
+                    if (NodePalette.item(type)) {
+                        createNode(type, menuX, menuY)
+                        ImGui.closeCurrentPopup()
+                    }
+                }
+                ImGui.endMenu()
+            }
+        }
+    }
+
+    private fun disconnect(node: Node) {
+        val ids = HashSet<Int>()
+        for (pin in node.inputs + node.outputs) ids += pin.links.keys
+        ids.forEach(graph::unlink)
+        node.unattach()
+    }
+
+    /** Links [from] to the first pin of the new node that accepts it **/
+    private fun connectToNewNode(from: Pin, node: Node) {
+        val pin = compatiblePin(from, node) ?: return
+        if (from.connectorType == Pin.ConnectorType.Output) graph.link(pin, from) else graph.link(from, pin)
+    }
+
+    private fun compatiblePin(from: Pin, node: Node): Pin? =
+        if (from.connectorType == Pin.ConnectorType.Output) node.inputs.firstOrNull { it.validate(from) && from.validate(it) }
+        else node.outputs.firstOrNull { it.validate(from) && from.validate(it) }
+
+    private fun drawPinTooltip() {
+        val pinId = ImNodes.getHoveredPin()
+        if (pinId == -1 || ImGui.isPopupOpen("", imgui.flag.ImGuiPopupFlags.AnyPopupId)) return
+        val pin = graph.findByPin(pinId) ?: return
+        ImGui.beginTooltip()
+        ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(NodeStyle.pinColor(pin)))
+        ImGui.text(EditorLang.pin(pin.name))
+        ImGui.popStyleColor()
+        ImGui.textDisabled(NodeStyle.pinKind(pin))
+        if (pin is VarPin && pin.value != null) ImGui.text(EditorLang.text("value_is", pin.value.toString()))
+        val links = pin.links.size
+        ImGui.textDisabled(if (links == 0) EditorLang.text("not_connected") else EditorLang.text("connections", links))
+        ImGui.endTooltip()
+    }
+
+    private fun drawEmptyHint() {
+        val lines = listOf(EditorLang.text("empty.title")) + wrap(EditorLang.text("empty.hint"), canvasWidth * 0.8f)
+        val draw = ImGui.getWindowDrawList()
+        var y = canvasY + canvasHeight / 2f - ImGui.getTextLineHeightWithSpacing()
+        for ((index, line) in lines.withIndex()) {
+            val width = textWidth(line)
+            val color = if (index == 0) Theme.rgba(Theme.TEXT_DIM) else Theme.rgba(Theme.TEXT_DIM, 0.7f)
+            draw.addText(canvasX + (canvasWidth - width) / 2f, y, color, line)
+            y += ImGui.getTextLineHeightWithSpacing()
+        }
+    }
+
+    /** Values typed into widgets are sent once the widget is released, not on every keystroke **/
+    private fun syncValueEdits() {
+        if (PendingEdits.changed && !ImGui.isAnyItemActive()) {
+            PendingEdits.changed = false
+            pushUpdate()
+        }
+    }
+
+    private companion object {
+        const val ZOOM_STEP = 1.1f
+
+        /** imgui ids of the popups, the add menu id is also used by the client tests **/
+        const val ADD_MENU = "node_editor_context"
+        const val NODE_MENU = "node_context"
+        const val LINK_MENU = "link_context"
+        const val CONTEXT_TARGET = "context_target"
+    }
+}
+
+/**
+ * Drops the `[node.<id>]` sections of an imnodes editor state whose node is not in the graph any more.
+ * imnodes aborts the whole game (native assert) when it knows a node that is not submitted in a frame,
+ * which is exactly what loading the position of a deleted node does.
+ */
+internal fun editorIniFor(ini: String, nodeIds: Set<Int>): String {
+    val out = StringBuilder()
+    var keep = true
+    for (line in ini.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            val section = trimmed.substring(1, trimmed.length - 1)
+            keep = !section.startsWith("node.") || section.removePrefix("node.").toIntOrNull() in nodeIds
+        }
+        if (keep) out.append(line).append('\n')
+    }
+    return out.toString()
+}
+
+
+/** Splits [text] into lines no wider than [width], at spaces **/
+private fun wrap(text: String, width: Float): List<String> {
+    val lines = ArrayList<String>()
+    var line = ""
+    for (word in text.split(' ')) {
+        val candidate = if (line.isEmpty()) word else "$line $word"
+        if (line.isNotEmpty() && textWidth(candidate) > width) {
+            lines += line
+            line = word
+        } else line = candidate
+    }
+    if (line.isNotEmpty()) lines += line
+    return lines
+}

@@ -1,0 +1,97 @@
+name: Dupe/Exploit Report
+description: Report an item duplication bug, a way around claims or limits, or another exploit
+title: "[Dupe]: "
+labels: ["bug", "dupe", "priority-high"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **IMPORTANT:** Dupes and exploits are high priority and will be addressed quickly.
+        Please provide detailed reproduction steps so we can fix this ASAP.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Exploit Type
+      options:
+        - Item / fluid / energy / chemical duplication
+        - Reaching blocks in someone else's claim
+        - Reaching blocks beyond the range limit
+        - Bypassing server limits (nodes, links, events, transfer amounts)
+        - Server lag / crash caused on purpose
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Exploit Description
+      description: What can be duplicated or bypassed, and how?
+      placeholder: Items can be duplicated when...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Exact steps to reproduce the exploit
+      placeholder: |
+        1. Build graph X
+        2. Insert items
+        3. Do action Y
+        4. Items are duplicated
+    validations:
+      required: true
+
+  - type: textarea
+    id: nodes
+    attributes:
+      label: Involved Nodes and Blocks
+      description: Which nodes and which linked blocks are involved?
+      placeholder: |
+        - Extract + Insert with a Buffer
+        - Linked to a Mekanism Elite Factory
+        - etc.
+    validations:
+      required: true
+
+  - type: input
+    id: mod-version
+    attributes:
+      label: Mod Version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: mc-version
+    attributes:
+      label: Minecraft Version
+      placeholder: "1.21.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: How easy is this to exploit?
+      options:
+        - Low - Requires specific setup
+        - Medium - Somewhat easy to reproduce
+        - High - Very easy to exploit
+        - Critical - Automatic/passive dupe
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checklist
+      options:
+        - label: I have verified this is caused by this mod (not by the linked block's mod itself)
+          required: true
+        - label: I am using the latest version of the mod
+          required: true

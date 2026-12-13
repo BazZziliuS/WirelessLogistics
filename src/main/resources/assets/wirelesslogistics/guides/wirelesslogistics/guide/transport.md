@@ -1,0 +1,40 @@
+---
+navigation:
+  title: Transport nodes
+  parent: index.md
+  position: 30
+---
+
+# Transport nodes
+
+Every transport node runs when an **event** arrives (from a Tick node or another node) and passes it on.
+
+## Blocks
+
+**Block Link** points at a block in the world: set its position and side, or press *Select* and click the block.
+
+The **side** matters: many machines give each side its own slots. A furnace takes what goes in through the **top**
+into its input, through a **side** into its fuel slot, and gives the result out through the **bottom**.
+
+## Items
+
+* **Extract** takes up to *rate* items from every slot of the linked blocks. Link its *filter out* to a **Filter** to choose the items.
+  Into an **Insert** it takes only what that Insert's targets accept right now: when the furnace is full the items
+  stay in the chest.
+* **Insert** puts its buffer into the linked blocks. With a **limit** above 0 it keeps the target at that many items.
+* **Filter** matches the item name or id (regular expressions) or an item tag like `c:ingots`, as a whitelist or a blacklist.
+  The search button next to its pattern lists every item (or, matching tags, every tag): pick one instead of typing.
+  **Item with data (NBT)** matches an item with its data, written like in `/give`:
+  `minecraft:diamond_sword[minecraft:custom_name='"Excalibur"']`. Only the data listed has to match. The search
+  lists the items of your inventory that carry data first, written out with it. The field shows the item's picture.
+
+![Item search](item_search.png)
+* **Buffer** stores items and energy between an extract and an insert.
+
+## Fluids
+
+**Extract Fluid** and **Insert Fluid** work like their item versions, in mB. Insert Fluid has a 16 000 mB tank.
+
+## Energy
+
+**Extract Power** and **Insert Power** move FE between blocks.

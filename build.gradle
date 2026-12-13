@@ -1,0 +1,295 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    id 'java-library'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.115'
+
+    // Adds the Kotlin Gradle plugin
+    id 'org.jetbrains.kotlin.jvm' version '2.4.21'
+    // OPTIONAL Kotlin Serialization plugin
+    //id 'org.jetbrains.kotlin.plugin.serialization' version '2.4.21'
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    // Define wrapper values here so as to not have to always do so when updating gradlew.properties.
+    // Switching this to Wrapper.DistributionType.ALL will download the full gradle sources that comes with
+    // documentation attached on cursor hover of gradle classes and methods. However, this comes with increased
+    // file size for Gradle. If you do switch this to ALL, run the Gradle wrapper task twice afterwards.
+    // (Verify by checking gradle/wrapper/gradle-wrapper.properties to see if distributionUrl now points to `-all`)
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+version = mod_version
+group = mod_group_id
+
+base.archivesName = mod_id
+
+// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+compileKotlin.compilerOptions.jvmTarget = JvmTarget.JVM_21
+
+// Game tests (src/gametest) are a separate source set so they are never shipped
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+configurations {
+    gametestImplementation.extendsFrom implementation
+    gametestRuntimeOnly.extendsFrom runtimeOnly
+}
+
+// Let the tests see `internal` declarations of the mod
+kotlin.target.compilations.named('gametest') {
+    associateWith(kotlin.target.compilations.getByName('main'))
+}
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    // This line is optional. Access Transformers are automatically detected
+    // accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
+
+    // Default run configurations.
+    // These can be tweaked, removed, or duplicated as needed.
+    runs {
+        configureEach {
+            // Recommended logging data for a userdev environment
+            // The markers can be added/removed as needed separated by commas.
+            // "SCAN": For mods scan.
+            // "REGISTRIES": For firing of registry events.
+            // "REGISTRYDUMP": For getting the contents of all registries.
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+
+            // Recommended logging level for the console
+            // You can set various levels here.
+            // Please read: https://stackoverflow.com/questions/2031163/when-to-use-the-different-log-levels
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+
+        client {
+            client()
+
+            // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        server {
+            server()
+
+            // example of overriding the workingDirectory
+            gameDirectory = project.file('run/server')
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            programArgument '--nogui'
+        }
+
+        // This run config launches GameTestServer and runs all registered gametests, then exits.
+        // By default, the server will crash when no gametests are provided.
+        // The gametest system is also enabled by default for other run configs under the /test command.
+        gameTestServer {
+            type = "gameTestServer"
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        // Drives the real client through the controller editor and takes screenshots, see ClientAutoTest.
+        // Uses its own game directory so it never touches your worlds.
+        clientAutoTest {
+            client()
+            gameDirectory = project.file('run-autotest')
+            systemProperty 'wirelesslogistics.autotest', 'true'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        // Load test: hundreds of busy controllers, spark's health report and a JFR recording (build/loadtest.jfr)
+        loadTestServer {
+            type = "gameTestServer"
+            gameDirectory = project.file('run-loadtest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            systemProperty 'wirelesslogistics.loadtest', 'true'
+            jvmArgument "-XX:StartFlightRecording=filename=${project.file('build/loadtest.jfr').absolutePath},settings=profile,dumponexit=true"
+            jvmArgument '-Xmx4G'
+        }
+
+        data {
+            data()
+
+            // Specify the modid for data generation, where to output the resulting resource, and where to look for existing resources.
+            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+    }
+
+    mods {
+        // define mod <-> source bindings
+        // these are used to tell the game which sources are for which mod
+        // multi mod projects should define one per mod
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+            // Game tests and the client autotest are part of the mod in dev runs only, never in the released jar
+            sourceSet(sourceSets.gametest)
+        }
+    }
+}
+
+neoForge.addModdingDependenciesTo(sourceSets.gametest)
+
+// Include resources generated by data generators.
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+// Sets up a dependency configuration called 'localRuntime'.
+// This configuration should be used instead of 'runtimeOnly' to declare
+// a dependency that will be present for runtime testing but that is
+// "optional", meaning it will not be pulled by dependents of this mod.
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+repositories {
+    // NeoForged MDK includes mavenLocal by default
+    mavenLocal()
+    // imgui-java
+    mavenCentral()
+    // REQUIRED for using Kotlin for Forge
+    maven {
+        name = 'Kotlin for Forge'
+        url = 'https://thedarkcolour.github.io/KotlinForForge/'
+        content { includeGroup "thedarkcolour" }
+    }
+    // CurseForge
+    maven {
+        url "https://cursemaven.com"
+        content { includeGroup "curse.maven" }
+    }
+    // Optional integrations
+    maven {
+        name = 'NeoForged (AE2)'
+        url = 'https://maven.neoforged.net/releases'
+        content { includeGroup "org.appliedenergistics" }
+    }
+    maven {
+        name = 'SquidDev (CC: Tweaked)'
+        url = 'https://maven.squiddev.cc'
+        content { includeGroup "cc.tweaked" }
+    }
+    maven {
+        name = 'BlameJared (JEI)'
+        url = 'https://maven.blamejared.com'
+        content { includeGroup "mezz.jei" }
+    }
+    maven {
+        name = 'Modrinth (Jade)'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup "maven.modrinth" }
+    }
+}
+
+// imgui-java powers the node editor of the logistics controller. It is not a mod, so it has to be added to the dev runs
+// explicitly (additionalRuntimeClasspath) and shipped inside our jar (jarJar).
+def imguiVersion = '1.86.4'
+def imguiModules = [
+        'imgui-java-binding',
+        'imgui-java-lwjgl3',
+        'imgui-java-natives-windows',
+        'imgui-java-natives-linux',
+        'imgui-java-natives-macos'
+]
+
+dependencies {
+    // Must use the '-neoforge' version on NeoForge. If on regular Forge, omit the '-neoforge'
+    implementation 'thedarkcolour:kotlinforforge-neoforge:5.13.0'
+
+    imguiModules.each { module ->
+        implementation("io.github.spair:${module}:${imguiVersion}") { transitive = false }
+        additionalRuntimeClasspath("io.github.spair:${module}:${imguiVersion}") { transitive = false }
+        jarJar("io.github.spair:${module}") {
+            transitive = false
+            version {
+                strictly "[${imguiVersion},)"
+                prefer imguiVersion
+            }
+        }
+    }
+
+    // Optional integrations: compiled against and present in the dev runs, but not required by the mod
+    // (see the "optional" dependencies in neoforge.mods.toml). Mekanism adds chemical nodes, GuideME the guide book.
+    implementation "curse.maven:mekanism-268560:7904058"
+    implementation "curse.maven:guideme-1173950:9366366"
+    // AE2: ME network nodes (count, extract, insert, autocraft)
+    implementation "org.appliedenergistics:appliedenergistics2:19.2.18"
+    // CC: Tweaked: the controller is a peripheral, and a node sends events to computers
+    compileOnly "cc.tweaked:cc-tweaked-1.21.1-core-api:1.120.2"
+    compileOnly "cc.tweaked:cc-tweaked-1.21.1-forge-api:1.120.2"
+    runtimeOnly "cc.tweaked:cc-tweaked-1.21.1-forge:1.120.2"
+    // Draconic Evolution: energy core nodes (OP, far beyond what an int of FE holds); needs Brandon's Core and CCL
+    implementation "maven.modrinth:draconic-evolution:84xwXpNh"
+    implementation "maven.modrinth:brandons-core:56nwe5IX"
+    implementation "maven.modrinth:codechicken-lib:vLDGhjNJ"
+    // Jade: what a controller is doing, when looking at it
+    implementation "maven.modrinth:jade:15.10.6+neoforge"
+    // spark profiler in the dev runs, for the load test and for looking at performance in game (/spark)
+    runtimeOnly "maven.modrinth:spark:1.10.124-neoforge"
+    // JEI: recipes of the items in the editor (R / U), the controller's info page
+    compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.57.0.451"
+    // the published jar already bundles its libraries, its pom lists some that are not on a public maven
+    runtimeOnly("mezz.jei:jei-1.21.1-neoforge:19.57.0.451") { transitive = false }
+}
+
+// This block of code expands all declared replace properties in the specified resource targets.
+// A missing property will result in an error. Properties are expanded using ${} Groovy notation.
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+// Include the output of "generateModMetadata" as an input directory for the build
+// this works with both building through Gradle and the IDE.
+sourceSets.main.resources.srcDir generateModMetadata
+// To avoid having to run "generateModMetadata" manually, make it run on every project reload
+neoForge.ideSyncTask generateModMetadata
+
+// Example configuration to allow publishing using the maven-publish plugin
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/repo"
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+}
+
+// IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}

@@ -1,0 +1,19 @@
+package org.cloudea.wirelesslogistics.client
+
+import net.minecraft.client.Minecraft
+import org.cloudea.wirelesslogistics.block.entity.ControllerBlockEntity
+import org.cloudea.wirelesslogistics.client.screen.ControllerScreen
+
+/**
+ * Client only actions triggered from common code. Only call this behind a client side check,
+ * so the client classes are never loaded on a dedicated server.
+ */
+object ClientHooks {
+    fun showLinks(entity: ControllerBlockEntity) {
+        org.cloudea.wirelesslogistics.client.selection.LinkHighlight.show(entity)
+    }
+
+    fun openControllerScreen(entity: ControllerBlockEntity) {
+        Minecraft.getInstance().setScreen(ControllerScreen(entity))
+    }
+}
