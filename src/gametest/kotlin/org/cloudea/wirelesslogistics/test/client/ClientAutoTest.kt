@@ -146,6 +146,8 @@ object ClientAutoTest {
         }
         awaitUntil("controller block entity on the client") { mc.level?.getBlockEntity(controllerPos) is ControllerBlockEntity }
         step(10) { screenshot("00_world") }
+        // the mod's icon (mod list, CurseForge, Modrinth): the controller as an item, large and transparent
+        step(5) { renderIcon() }
         // the model from the other sides: ports and antenna
         for ((name, facing) in listOf("00b_back" to net.minecraft.core.Direction.EAST, "00c_side" to net.minecraft.core.Direction.SOUTH)) {
             step(5) {
@@ -755,6 +757,43 @@ object ClientAutoTest {
     /** A point of the node canvas, as fractions of its size (the side panels are not part of it) */
     private fun canvasX(fraction: Float): Float = screen!!.editor.let { it.canvasX + it.canvasWidth * fraction }
     private fun canvasY(fraction: Float): Float = screen!!.editor.let { it.canvasY + it.canvasHeight * fraction }
+
+    /** Renders the controller item at 512 x 512 on a transparent background into guide-images/icon.png **/
+    private fun renderIcon() {
+        val size = 512
+        val target = com.mojang.blaze3d.pipeline.TextureTarget(size, size, true, Minecraft.ON_OSX)
+        target.setClearColor(0f, 0f, 0f, 0f)
+        target.clear(Minecraft.ON_OSX)
+        target.bindWrite(true)
+        com.mojang.blaze3d.systems.RenderSystem.backupProjectionMatrix()
+        val modelView = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack()
+        modelView.pushMatrix()
+        try {
+            com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(
+                org.joml.Matrix4f().setOrtho(0f, 16f, 16f, 0f, 1000f, 21000f), com.mojang.blaze3d.vertex.VertexSorting.ORTHOGRAPHIC_Z)
+            modelView.translation(0f, 0f, -11000f)
+            com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix()
+            com.mojang.blaze3d.platform.Lighting.setupFor3DItems()
+            val graphics = net.minecraft.client.gui.GuiGraphics(mc, mc.renderBuffers().bufferSource())
+            graphics.renderItem(net.minecraft.world.item.ItemStack(ModBlocks.CONTROLLER.get()), 0, 0)
+            graphics.flush()
+        } finally {
+            modelView.popMatrix()
+            com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix()
+            com.mojang.blaze3d.systems.RenderSystem.restoreProjectionMatrix()
+        }
+        val file = File(mc.gameDirectory, "guide-images/icon.png")
+        file.parentFile.mkdirs()
+        com.mojang.blaze3d.platform.NativeImage(size, size, false).use { image ->
+            com.mojang.blaze3d.systems.RenderSystem.bindTexture(target.colorTextureId)
+            image.downloadTexture(0, false)
+            image.flipY()
+            image.writeToFile(file)
+        }
+        target.destroyBuffers()
+        mc.mainRenderTarget.bindWrite(true)
+        log("icon ${file.name}")
+    }
 
     /** x, y, width, height of a node on the screen **/
     private fun nodeRect(id: Int) = floatArrayOf(

@@ -3,11 +3,14 @@ modLoader="kotlinforforge"
 # Make sure this is set to the appropriate version range
 loaderVersion="${loader_version_range}"
 license='${mod_license}'
+issueTrackerURL="https://github.com/BazZziliuS/WirelessLogistics/issues"
 
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
+logoFile="icon.png"
+displayURL="https://github.com/BazZziliuS/WirelessLogistics"
 credits="${mod_authors}"
 authors="${mod_authors}"
 description='''${mod_description}'''
