@@ -14,6 +14,9 @@
 ![Languages](https://img.shields.io/badge/lang-English%20%7C%20Русский-success?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
 
+[![Modrinth](https://img.shields.io/modrinth/dt/1quvaCig?style=for-the-badge&logo=modrinth&label=Modrinth&color=00AF5C)](https://modrinth.com/mod/wireless-logistics)
+[![CurseForge](https://img.shields.io/curseforge/dt/1872219?style=for-the-badge&logo=curseforge&label=CurseForge&color=F16436)](https://www.curseforge.com/minecraft/mc-mods/wireless-logistics)
+
 ![Mekanism](https://img.shields.io/badge/Mekanism-supported-3A7BD5?style=flat-square)
 ![AE2](https://img.shields.io/badge/Applied%20Energistics%202-supported-8C7CE0?style=flat-square)
 ![CC: Tweaked](https://img.shields.io/badge/CC%3A%20Tweaked-supported-C9A15A?style=flat-square)

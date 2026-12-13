@@ -45,7 +45,15 @@ After creating it, put the project ID (shown on the project page under *About Pr
 `CURSEFORGE_ID`, and an API token (Account → API tokens) into `CURSEFORGE_TOKEN`. CurseForge reviews the project
 and its first file before they are public.
 
+## Project IDs
+
+- Modrinth: `1quvaCig` (secret `MODRINTH_ID`)
+- CurseForge: `1872219` (secret `CURSEFORGE_ID`)
+
 ## Releasing
 
 Raising `mod_version` in `gradle.properties` and pushing to `main` makes the release workflow build the jar and
 upload it to GitHub, Modrinth and CurseForge with the notes of that version from CHANGELOG.md.
+
+If an upload fails, run the Release workflow by hand on `main` with *republish* on and only the platforms that
+are still missing: the version is built again and the existing tag is kept.

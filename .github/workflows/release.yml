@@ -10,6 +10,23 @@ on:
     paths: [ 'gradle.properties' ]
     tags: [ 'v*' ]
   workflow_dispatch:
+    inputs:
+      republish:
+        description: 'Publish the current version again even if its tag exists (to finish a failed upload)'
+        type: boolean
+        default: false
+      github:
+        description: 'Publish to GitHub Releases'
+        type: boolean
+        default: true
+      modrinth:
+        description: 'Publish to Modrinth'
+        type: boolean
+        default: true
+      curseforge:
+        description: 'Publish to CurseForge'
+        type: boolean
+        default: true
 
 env:
   MINECRAFT_VERSION: 1.21.1
@@ -42,8 +59,13 @@ jobs:
           else
             VERSION=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
             if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
-              echo "v$VERSION is already released, nothing to do"
-              RELEASE=false
+              if [[ "${{ inputs.republish }}" == "true" ]]; then
+                echo "v$VERSION is tagged, publishing it again"
+                RELEASE=true
+              else
+                echo "v$VERSION is already released, nothing to do"
+                RELEASE=false
+              fi
             else
               RELEASE=true
             fi
@@ -105,23 +127,27 @@ jobs:
       - name: Tag the version
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         run: |
-          git tag "v$VERSION"
-          git push origin "v$VERSION"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "v$VERSION is already tagged"
+          else
+            git tag "v$VERSION"
+            git push origin "v$VERSION"
+          fi
 
       - name: Publish to GitHub, Modrinth & CurseForge
         uses: Kir-Antipov/mc-publish@v3.3
         with:
           # Modrinth
           modrinth-id: ${{ secrets.MODRINTH_ID }}
-          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          modrinth-token: ${{ inputs.modrinth != false && secrets.MODRINTH_TOKEN || '' }}
           modrinth-featured: true
 
           # CurseForge
           curseforge-id: ${{ secrets.CURSEFORGE_ID }}
-          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          curseforge-token: ${{ inputs.curseforge != false && secrets.CURSEFORGE_TOKEN || '' }}
 
           # GitHub
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ inputs.github != false && secrets.GITHUB_TOKEN || '' }}
           github-tag: v${{ env.VERSION }}
           github-generate-changelog: true
 
