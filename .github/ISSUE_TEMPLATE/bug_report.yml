@@ -57,7 +57,7 @@ body:
         - Node editor (GUI)
         - Graph execution (items, fluids, energy, chemicals)
         - Block selection / highlight in the world
-        - Integration (Mekanism, AE2, CC: Tweaked, JEI, Jade, GuideME)
+        - Integration (Mekanism, AE2, Refined Storage, Create, Draconic Evolution, CC: Tweaked, JEI, Jade, GuideME)
         - Claims / owner permissions
         - Server config / limits
         - Other

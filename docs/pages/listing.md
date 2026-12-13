@@ -10,7 +10,7 @@ The icon is [docs/images/icon.png](../images/icon.png) (512 × 512, transparent)
 |-------|-------|
 | Name | Wireless Logistics |
 | Slug / URL | `wireless-logistics` |
-| Summary | Logistics without pipes: move items, fluids, energy and chemicals with a visual node graph. Integrates with AE2, Mekanism, Draconic Evolution and CC: Tweaked. |
+| Summary | Logistics without pipes: move items, fluids, energy and chemicals with a visual node graph. Integrates with AE2, Refined Storage, Create, Mekanism, Draconic Evolution and CC: Tweaked. |
 | License | MIT |
 | Source | https://github.com/BazZziliuS/WirelessLogistics |
 | Issues | https://github.com/BazZziliuS/WirelessLogistics/issues |

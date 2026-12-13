@@ -139,15 +139,15 @@ jobs:
         with:
           # Modrinth
           modrinth-id: ${{ secrets.MODRINTH_ID }}
-          modrinth-token: ${{ inputs.modrinth != false && secrets.MODRINTH_TOKEN || '' }}
+          modrinth-token: ${{ (github.event_name != 'workflow_dispatch' || inputs.modrinth) && secrets.MODRINTH_TOKEN || '' }}
           modrinth-featured: true
 
           # CurseForge
           curseforge-id: ${{ secrets.CURSEFORGE_ID }}
-          curseforge-token: ${{ inputs.curseforge != false && secrets.CURSEFORGE_TOKEN || '' }}
+          curseforge-token: ${{ (github.event_name != 'workflow_dispatch' || inputs.curseforge) && secrets.CURSEFORGE_TOKEN || '' }}
 
           # GitHub
-          github-token: ${{ inputs.github != false && secrets.GITHUB_TOKEN || '' }}
+          github-token: ${{ (github.event_name != 'workflow_dispatch' || inputs.github) && secrets.GITHUB_TOKEN || '' }}
           github-tag: v${{ env.VERSION }}
           github-generate-changelog: true
 
