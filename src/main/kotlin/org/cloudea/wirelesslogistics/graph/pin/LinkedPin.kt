@@ -140,6 +140,23 @@ class LinkedPin(
 
     override fun CompoundTag.deserialize(registries: HolderLookup.Provider) = Unit
 
+    // the slots of vanilla blocks whose sides give different slots, see VanillaSlots
+    override val extractSource: IItemHandler
+        get() {
+            val level = world ?: return this
+            val block = target ?: return this
+            if (!reachableNow(level, block)) return this
+            return VanillaSlots.extractView(level, block, level.getBlockEntity(block)) ?: this
+        }
+
+    override val insertTarget: IItemHandler
+        get() {
+            val level = world ?: return this
+            val block = target ?: return this
+            if (!reachableNow(level, block)) return this
+            return VanillaSlots.insertView(level, block, face, level.getBlockEntity(block)) ?: this
+        }
+
     override fun getSlots(): Int = itemHandler?.slots ?: 0
 
     override fun getStackInSlot(slot: Int): ItemStack = itemHandler?.getStackInSlot(slot) ?: ItemStack.EMPTY

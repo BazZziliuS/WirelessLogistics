@@ -39,7 +39,7 @@ class InsertNode : Node("Insert") {
             val budget = minOf(most - total, if (limit > 0) limit - Transfers.countItems(target) else Int.MAX_VALUE)
             if (budget <= 0) continue
             val offer = stack.copyWithCount(budget)
-            total += offer.count - ItemHandlerHelper.insertItem(target, offer, true).count
+            total += offer.count - ItemHandlerHelper.insertItem(target.insertTarget, offer, true).count
             if (total >= most) break
         }
         return total
@@ -50,7 +50,7 @@ class InsertNode : Node("Insert") {
         val limit = Limit(0)!!
         OutputBlock.links<CapabilityPin>().forEach { target ->
             val budget = if (limit > 0) limit - Transfers.countItems(target) else Int.MAX_VALUE
-            if (budget > 0) Inventory.extractTo(target, rate, budget)
+            if (budget > 0) Inventory.extractTo(target.insertTarget, rate, budget)
         }
         actionEvent.sender = PassEvent
         PassEvent.callEvent(actionEvent)

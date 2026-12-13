@@ -9,9 +9,15 @@ import org.cloudea.wirelesslogistics.util.Transfers
 /** A pin that is an inventory, an energy storage and a fluid tank at once: a block in the world or a node's buffer **/
 interface CapabilityPin : IItemHandler, IEnergyStorage, IFluidHandler {
 
+    /** What items are taken from, by default the pin itself (see [LinkedPin.extractSource]) **/
+    val extractSource: IItemHandler get() = this
+
+    /** What items are put into, by default the pin itself (see [LinkedPin.insertTarget]) **/
+    val insertTarget: IItemHandler get() = this
+
     /** Moves up to [count] items per slot into [inventory], at most [budget] items in total **/
     fun extractTo(inventory: IItemHandler, count: Int = 64, budget: Int = Int.MAX_VALUE): Int =
-        Transfers.items(this, inventory, count, budget)
+        Transfers.items(extractSource, inventory, count, budget)
 
     fun extractTo(storage: IEnergyStorage, amount: Int): Int = Transfers.energy(this, storage, amount)
 
@@ -20,7 +26,7 @@ interface CapabilityPin : IItemHandler, IEnergyStorage, IFluidHandler {
     /** Like [extractTo], every stack first has to pass the filter linked to [filterEventPin] **/
     fun extractToFiltered(filterEventPin: EventPin<FilterEvent>, inventory: IItemHandler, count: Int = 64): Int {
         val event = FilterEvent(null, false)
-        return Transfers.items(this, inventory, count) { stack ->
+        return Transfers.items(extractSource, inventory, count) { stack ->
             event.itemStack = stack
             event.accepted = false
             filterEventPin.callEvent(event)

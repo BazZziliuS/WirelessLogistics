@@ -221,6 +221,8 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         if (toolButton(Icons.TRASH, EditorLang.text("tool.delete"), "Del", enabled = editor.selectedNodes.isNotEmpty())) {
             editor.deleteSelection()
         }
+        if (toolButton(Icons.UNDO, EditorLang.text("tool.undo"), "Ctrl Z", enabled = editor.canUndo)) editor.undo()
+        if (toolButton(Icons.REDO, EditorLang.text("tool.redo"), "Ctrl Y", enabled = editor.canRedo)) editor.redo()
         if (toolButton(Icons.COPY, EditorLang.text("tool.copy"), "Ctrl C")) editor.copySelection()
         if (toolButton(Icons.PASTE, EditorLang.text("tool.paste"), "Ctrl V")) editor.paste()
         if (toolButton(Icons.SAVE, EditorLang.text("tool.save"), enabled = tile.graph.nodes.isNotEmpty())) {

@@ -115,10 +115,10 @@ class ControllerBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     /** Sends the graph edited on this client to the server **/
-    fun pushGraph() {
+    fun pushGraph(tag: CompoundTag? = null) {
         val level = level ?: return
         if (level.isClientSide) {
-            PacketDistributor.sendToServer(GraphUpdatePacket(level.dimension(), worldPosition, graph.serializeNBT(level.registryAccess())))
+            PacketDistributor.sendToServer(GraphUpdatePacket(level.dimension(), worldPosition, tag ?: graph.serializeNBT(level.registryAccess())))
         }
     }
 

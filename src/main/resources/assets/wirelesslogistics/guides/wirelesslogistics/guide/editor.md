@@ -26,6 +26,7 @@ of the selected node on the right, the toolbar on top and a status bar at the bo
 | --- | --- |
 | Space, Ctrl+N | Add node |
 | Del, Backspace | Delete the selection |
+| Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) | Undo / redo: adding, deleting, links, values, moves, pastes |
 | Ctrl+C / Ctrl+V | Copy the selection (the whole graph if nothing is selected) / paste it |
 | Shift + drag a node | Snap it to the grid |
 | F | Go to the selected node |

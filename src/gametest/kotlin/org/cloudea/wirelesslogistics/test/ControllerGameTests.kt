@@ -98,6 +98,33 @@ object ControllerGameTests {
         }
     }
 
+    /**
+     * Extract from a furnace linked through its top: the result is taken, the input stays (the top face alone
+     * would only give the input slot).
+     */
+    @JvmStatic
+    @GameTest(template = TEMPLATE)
+    fun extractTakesTheFurnaceResult(helper: GameTestHelper) {
+        helper.setBlock(SOURCE, Blocks.FURNACE)
+        val furnace = helper.getBlockEntity<net.minecraft.world.level.block.entity.FurnaceBlockEntity>(SOURCE)
+        // no fuel, nothing smelts during the test
+        furnace.setItem(0, ItemStack(Items.IRON_ORE, 10))
+        furnace.setItem(2, ItemStack(Items.IRON_INGOT, 7))
+        helper.chest(TARGET)
+        val fixture = GraphFixture.create(helper)
+        val (extract, insert) = fixture.transferChain()
+        extract.ItemsPerTick.value = 64
+        insert.ItemsPerTick.value = 64
+        fixture.graph.nodes.filterIsInstance<BlockNode>().first { it.Position.value == helper.absolutePos(SOURCE) }
+            .Face.value = net.minecraft.core.Direction.UP
+        helper.runAtTickTime(20) {
+            helper.assertTrue(helper.count(TARGET, Items.IRON_INGOT) == 7, "the ingots are taken: ${helper.count(TARGET, Items.IRON_INGOT)}")
+            helper.assertTrue(helper.count(TARGET, Items.IRON_ORE) == 0, "the ore is not taken: ${helper.count(TARGET, Items.IRON_ORE)}")
+            helper.assertTrue(furnace.getItem(0).count == 10, "the input stays: ${furnace.getItem(0)}")
+            helper.succeed()
+        }
+    }
+
     @JvmStatic
     @GameTest(template = TEMPLATE)
     fun tickRateControlsSpeed(helper: GameTestHelper) {

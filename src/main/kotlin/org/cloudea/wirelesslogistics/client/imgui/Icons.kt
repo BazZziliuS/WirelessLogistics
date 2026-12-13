@@ -63,6 +63,8 @@ object Icons {
     const val DESKTOP = "\uF108"
     const val PAPER_PLANE = "\uF1D8"
     const val EYE = "\uF06E"
+    const val UNDO = "\uF0E2"
+    const val REDO = "\uF01E"
     const val COPY = "\uF0C5"
     const val PASTE = "\uF0EA"
     const val SAVE = "\uF0C7"

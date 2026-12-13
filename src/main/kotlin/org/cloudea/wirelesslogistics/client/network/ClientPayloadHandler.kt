@@ -18,6 +18,7 @@ object ClientPayloadHandler {
         if (level.dimension() != packet.dimension) return
         val entity = level.getBlockEntity(packet.pos) as? ControllerBlockEntity ?: return
         entity.graph.deserializeNBT(level.registryAccess(), packet.graph)
+        (Minecraft.getInstance().screen as? ControllerScreen)?.takeIf { it.tile === entity }?.editor?.onGraphReceived()
         debug { "Graph update from the server: $packet" }
     }
 

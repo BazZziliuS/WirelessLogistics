@@ -33,6 +33,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import net.minecraft.client.Minecraft
+import net.minecraft.nbt.CompoundTag
 
 /**
  * The node canvas: draws the graph with imnodes and turns the player's input into graph changes.
@@ -173,8 +174,12 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             dragStart = null
         }
         if (!ImGui.isMouseDown(0)) {
+            // a finished drag is a change of its own, so it can be undone
+            if (dragStart != null) {
+                dragStart = null
+                pushUpdate()
+            }
             pressedOnNode = false
-            dragStart = null
         }
         if (pressedOnNode && dragStart == null && ImGui.isMouseDragging(0, 1f)) {
             dragStart = selectedNodes.associateWith { ImNodes.getNodeGridSpacePosX(it) to ImNodes.getNodeGridSpacePosY(it) }
@@ -197,11 +202,63 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
 
     private fun snap(value: Float, grid: Float) = kotlin.math.round(value / grid) * grid
 
-    /** Sends the graph, with the node positions, to the server **/
-    fun pushUpdate() {
-        graph.setMeta(ImNodes.saveEditorStateToIniString(context), Gui.scale * zoom)
-        tile.pushGraph()
+    /**
+     * Sends the graph, with the node positions, to the server. The state before the change goes to the undo history,
+     * unless [record] is false (a change that only finishes the previous one, like laying out pasted nodes).
+     */
+    fun pushUpdate(record: Boolean = true) {
+        val state = snapshot() ?: return
+        val before = current
+        if (record && before != null && before != state) {
+            undoStack.addLast(before)
+            while (undoStack.size > HISTORY_SIZE) undoStack.removeFirst()
+            redoStack.clear()
+        }
+        current = state
+        tile.pushGraph(state)
         lastSync = System.currentTimeMillis()
+    }
+
+    // Undo history: whole graph states with the node positions, the newest last. [current] is the state the
+    // editor shows, the one an undo returns from.
+    private val undoStack = ArrayDeque<CompoundTag>()
+    private val redoStack = ArrayDeque<CompoundTag>()
+    private var current: CompoundTag? = null
+
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
+
+    private fun snapshot(): CompoundTag? {
+        val registries = tile.level?.registryAccess() ?: return null
+        graph.setMeta(ImNodes.saveEditorStateToIniString(context), Gui.scale * zoom)
+        return graph.serializeNBT(registries)
+    }
+
+    /** The server sent the graph (the editor opened, or a computer changed a value): changes are undone to it **/
+    fun onGraphReceived() {
+        current = tile.level?.registryAccess()?.let(graph::serializeNBT)
+    }
+
+    fun undo() = step(undoStack, redoStack, "undo")
+
+    fun redo() = step(redoStack, undoStack, "redo")
+
+    private fun step(from: ArrayDeque<CompoundTag>, to: ArrayDeque<CompoundTag>, key: String) {
+        val target = from.removeLastOrNull() ?: return
+        val registries = tile.level?.registryAccess() ?: return
+        snapshot()?.let(to::addLast)
+        ImNodes.clearNodeSelection()
+        ImNodes.clearLinkSelection()
+        droppedFrom = null
+        toArrange = null
+        dragStart = null
+        pressedOnNode = false
+        // the positions come with the state and are loaded by the next frame (see Graph.takeMeta)
+        graph.deserializeNBT(registries, target)
+        current = target
+        tile.pushGraph(target)
+        lastSync = System.currentTimeMillis()
+        showMessage(EditorLang.text(key))
     }
 
     /** Adds a node of [type] at the given screen position, or the middle of the canvas **/
@@ -304,7 +361,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             }
             x += column.maxOf { ImNodes.getNodeDimensionsX(it.id) } + gap * 1.5f
         }
-        pushUpdate()
+        pushUpdate(record = false)
     }
 
     fun deleteSelection() {
@@ -396,6 +453,9 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         val ctrl = ImGui.getIO().keyCtrl
         if (ctrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_C)) copySelection()
         if (ctrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_V)) paste()
+        val shift = ImGui.getIO().keyShift
+        if (ctrl && !shift && ImGui.isKeyPressed(GLFW.GLFW_KEY_Z)) undo()
+        if (ctrl && (ImGui.isKeyPressed(GLFW.GLFW_KEY_Y) || (shift && ImGui.isKeyPressed(GLFW.GLFW_KEY_Z)))) redo()
         if (ctrl && (ImGui.isKeyPressed(GLFW.GLFW_KEY_EQUAL) || ImGui.isKeyPressed(GLFW.GLFW_KEY_KP_ADD))) zoomIn()
         if (ctrl && (ImGui.isKeyPressed(GLFW.GLFW_KEY_MINUS) || ImGui.isKeyPressed(GLFW.GLFW_KEY_KP_SUBTRACT))) zoomOut()
         if (ctrl && (ImGui.isKeyPressed(GLFW.GLFW_KEY_0) || ImGui.isKeyPressed(GLFW.GLFW_KEY_KP_0))) setZoom(1f)
@@ -561,6 +621,9 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
 
     private companion object {
         const val ZOOM_STEP = 1.1f
+
+        /** How many changes can be undone **/
+        const val HISTORY_SIZE = 100
 
         /** imgui ids of the popups, the add menu id is also used by the client tests **/
         const val ADD_MENU = "node_editor_context"

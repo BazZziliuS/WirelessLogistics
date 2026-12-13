@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.2.0] - 2026-12-14
+
+### Added
+
+- Undo and redo in the editor: Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) and toolbar buttons. Adding and deleting nodes,
+  links, values, moves and pastes can be undone, up to 100 changes.
+
+### Fixed
+
+- Vanilla blocks with slots per side now work through any side of a Block Link. Extract from a furnace, blast
+  furnace or smoker took the input or the fuel back out: it takes the result now. Insert puts what can be smelted
+  into the input and fuel into the fuel slot (a log goes in as the side says), and refuses what the furnace cannot
+  use. A brewing stand gets bottles, ingredients and blaze powder in their slots and gives only finished bottles;
+  a composter is filled and gives its bone meal through any side.
+- Extract from a Create basin took its ingredients too: it takes only the results now.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added

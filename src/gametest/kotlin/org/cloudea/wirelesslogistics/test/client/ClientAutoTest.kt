@@ -277,6 +277,23 @@ object ClientAutoTest {
             screenshot("05_node_deleted")
         }
 
+        // 4b. Ctrl+Z brings the deleted node back, Ctrl+Y deletes it again
+        step(5) {
+            Input.ctrl = true
+            Input.key(GLFW.GLFW_KEY_Z)
+        }
+        step(10) {
+            check(tile.graph.findByNodeId(variable.id) != null, "Ctrl+Z brings the deleted node back")
+            check(tile.graph.nodes.size == 6, "6 nodes after the undo (${tile.graph.nodes.size})")
+            check(screen?.editor?.canRedo == true, "the undone change can be redone")
+            Input.key(GLFW.GLFW_KEY_Y)
+        }
+        step(10) {
+            Input.ctrl = false
+            check(tile.graph.findByNodeId(variable.id) == null, "Ctrl+Y deletes the node again")
+            check(tile.graph.nodes.size == 5, "5 nodes after the redo (${tile.graph.nodes.size})")
+        }
+
         // 5. Selecting a block in the world for a Block Link node
         step(10) { inFrame { BlockSelection.start(blockNode) } }
         step(10) {
@@ -1120,6 +1137,7 @@ object ClientAutoTest {
         /** Left button held down (a drag) while true **/
         var holding = false
         var shift = false
+        var ctrl = false
 
         fun moveTo(x: Float, y: Float) {
             this.x = x
@@ -1134,6 +1152,7 @@ object ClientAutoTest {
             val io = ImGui.getIO()
             if (x >= 0) io.setMousePos(x, y)
             io.keyShift = shift
+            io.keyCtrl = ctrl
             for (button in buttonFrames.indices) {
                 io.setMouseDown(button, buttonFrames[button] > 1 || (button == 0 && holding))
                 if (buttonFrames[button] > 0) buttonFrames[button]--

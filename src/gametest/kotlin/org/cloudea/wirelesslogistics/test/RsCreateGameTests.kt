@@ -99,6 +99,35 @@ object RsCreateGameTests {
         }
     }
 
+    /** Extract from a basin takes what it made, the ingredients stay for the mixer **/
+    @JvmStatic
+    @GameTest(template = "empty")
+    fun createBasinGivesOnlyItsResults(helper: GameTestHelper) {
+        if (!CreateCompat.isLoaded) return helper.succeed()
+        helper.setBlock(SOURCE, block("create", "basin"))
+        val basin = helper.getBlockEntity<com.simibubi.create.content.processing.basin.BasinBlockEntity>(SOURCE)
+        basin.inputInventory.setStackInSlot(0, ItemStack(Items.WHEAT, 8))
+        basin.outputInventory.setStackInSlot(0, ItemStack(Items.BREAD, 5))
+        helper.chest(TARGET)
+        with(GraphFixture.create(helper)) {
+            val tick = node(TickNode()).apply { Rate.value = 1 }
+            val source = block(SOURCE)
+            val target = block(TARGET)
+            val extract = node(ExtractNode()).apply { ItemsPerTick.value = 64 }
+            val insert = node(InsertNode()).apply { ItemsPerTick.value = 64 }
+            link(tick.OnTick, extract.DoAction)
+            link(source.Link, extract.InputBlock)
+            link(extract.Inventory, insert.Inventory)
+            link(extract.PassEvent, insert.DoAction)
+            link(target.Link, insert.OutputBlock)
+        }
+        helper.runAtTickTime(20) {
+            helper.assertTrue(helper.count(TARGET, Items.BREAD) == 5, "the bread is taken: ${helper.count(TARGET, Items.BREAD)}")
+            helper.assertTrue(helper.count(TARGET, Items.WHEAT) == 0, "the wheat stays in the basin: ${helper.count(TARGET, Items.WHEAT)}")
+            helper.succeed()
+        }
+    }
+
     /** Set Speed turns a creative motor to 64 RPM, Kinetics reads the speed and the capacity of its network **/
     @JvmStatic
     @GameTest(template = "empty", timeoutTicks = 100)

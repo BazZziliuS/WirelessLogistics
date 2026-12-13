@@ -14,7 +14,14 @@ Every transport node runs when an **event** arrives (from a Tick node or another
 **Block Link** points at a block in the world: set its position and side, or press *Select* and click the block.
 
 The **side** matters: many machines give each side its own slots. A furnace takes what goes in through the **top**
-into its input, through a **side** into its fuel slot, and gives the result out through the **bottom**.
+into its input, through a **side** into its fuel slot, and gives the result out through the **bottom**. 
+
+The vanilla furnace, blast furnace, smoker, brewing stand and composter are sorted out for you, whatever side the
+link points at: **Extract** takes only the result (finished bottles from a brewing stand, bone meal from a composter),
+and **Insert** puts each item where it belongs: ores into the input, coal into the fuel, bottles, ingredients and
+blaze powder into their slots. Items the furnace can neither smelt nor burn are refused. A log is both: through the
+top it is smelted, through a side it is burnt. From a Create basin Extract takes the results and leaves the
+ingredients. Machines of other mods follow their own side settings (Mekanism: set them with the Configurator).
 
 ## Items
 
