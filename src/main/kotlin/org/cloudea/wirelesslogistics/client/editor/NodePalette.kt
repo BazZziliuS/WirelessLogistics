@@ -38,7 +38,7 @@ internal object NodePalette {
     /** Node types the player may place: the server can disable some (see ServerConfig.disabledNodes) **/
     val types: List<NodeType<*>> get() = ModNodes.all.filter(ServerConfig::isEnabled)
 
-    val byCategory: Map<String, List<NodeType<*>>> get() = types.groupBy { it.category }
+    val byCategory: Map<String, List<NodeType<*>>> get() = ModNodes.group(types)
 
     fun render(editor: GraphEditor) {
         val typed = search.get().isNotEmpty()

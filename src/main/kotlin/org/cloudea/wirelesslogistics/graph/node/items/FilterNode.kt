@@ -20,7 +20,7 @@ import org.cloudea.wirelesslogistics.util.deserialize
 import org.cloudea.wirelesslogistics.util.serialize
 
 /**
- * Decides which items an extract node may take. The pattern is matched against the item's name or id (regular
+ * Decides which items (fluids, chemicals) an extract node may take. The pattern is matched against the item's name or id (regular
  * expressions) or names an item tag; whitelist passes the matches, blacklist everything else (like XNet's filters).
  */
 class FilterNode : Node("Filter") {
@@ -36,6 +36,10 @@ class FilterNode : Node("Filter") {
     private var exact: ItemParser.ItemResult? = null
 
     private fun onFilter(event: FilterEvent) {
+        event.subject?.let { subject ->
+            event.accepted = matches(subject) != (Mode.choice == BLACKLIST)
+            return
+        }
         val stack = event.itemStack
         if (stack == null || stack.isEmpty) {
             event.accepted = false
@@ -51,6 +55,18 @@ class FilterNode : Node("Filter") {
             TAG -> tag?.let(stack::`is`) ?: false
             ITEM -> exact?.let { matchesExactly(stack, it) } ?: false
             else -> regex?.matches(stack.hoverName.string.replace("[", "").replace("]", "")) ?: false
+        }
+    }
+
+    /** A fluid or a chemical: by its name, id or tag; the item mode compares the id as it is written **/
+    private fun matches(subject: org.cloudea.wirelesslogistics.graph.event.FilterSubject): Boolean {
+        val pattern = NameRegex("")!!
+        compile(pattern)
+        return when (Match.choice) {
+            ID -> regex?.matches(subject.id) ?: false
+            TAG -> ResourceLocation.tryParse(pattern.removePrefix("#").trim())?.let(subject.hasTag) ?: false
+            ITEM -> pattern.trim() == subject.id
+            else -> regex?.matches(subject.name) ?: false
         }
     }
 

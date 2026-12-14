@@ -136,7 +136,7 @@
   "gui.wirelesslogistics.node.redstone.desc": "Читает сигнал редстоуна блока или выдаёт сигнал.",
   "gui.wirelesslogistics.node.extract.desc": "Забирает предметы из связанного блока при получении события, не больше «скорости» из слота.",
   "gui.wirelesslogistics.node.insert.desc": "Кладёт пришедшие предметы в связанный блок.",
-  "gui.wirelesslogistics.node.filter.desc": "Пропускает только подходящие предметы: по названию или ID (регулярные выражения), по тегу или предмет с его данными (NBT). Кнопка поиска подбирает предмет.",
+  "gui.wirelesslogistics.node.filter.desc": "Пропускает только подходящие предметы, жидкости или химикаты: по названию или ID (регулярные выражения), по тегу или предмет с его данными (NBT). Подключите к «фильтру» узла «Извлечь», «Извлечь жидкость» или «Извлечь химикат»; кнопка поиска подбирает то, что этот узел перемещает.",
   "gui.wirelesslogistics.node.extract_power.desc": "Забирает энергию из связанного блока при получении события.",
   "gui.wirelesslogistics.node.insert_power.desc": "Отдаёт пришедшую энергию в связанный блок.",
   "gui.wirelesslogistics.node.variable.desc": "Постоянное значение, которое можно подать на входы других узлов.",
@@ -187,9 +187,9 @@
   "gui.wirelesslogistics.choice.unpowered": "Без сигнала",
   "gui.wirelesslogistics.choice.pulse": "По импульсу",
   "gui.wirelesslogistics.choice.name": "Название",
-  "gui.wirelesslogistics.choice.id": "ID предмета",
-  "gui.wirelesslogistics.choice.tag": "Тег предмета",
-  "gui.wirelesslogistics.choice.item": "Предмет с данными (NBT)",
+  "gui.wirelesslogistics.choice.id": "ID",
+  "gui.wirelesslogistics.choice.tag": "Тег",
+  "gui.wirelesslogistics.choice.item": "С данными (NBT)",
   "gui.wirelesslogistics.choice.whitelist": "Белый список",
   "gui.wirelesslogistics.choice.blacklist": "Чёрный список",
   "gui.wirelesslogistics.choice.items": "Предметы",
@@ -574,5 +574,8 @@
   "message.wirelesslogistics.links_added": "Добавлено Связей с блоком: %s",
   "message.wirelesslogistics.links_added.full": "Добавлено Связей с блоком: %s — схема заполнена",
   "gui.wirelesslogistics.activity.steady": "Ровно: %s в секунду уже %s с",
-  "gui.wirelesslogistics.activity.summary": "%s за %s с · в среднем %s/с, от %s до %s"
+  "gui.wirelesslogistics.activity.summary": "%s за %s с · в среднем %s/с, от %s до %s",
+  "tooltip.wirelesslogistics.controller.graph": "Схема: узлов %s, связей %s",
+  "gui.wirelesslogistics.pick.fluid": "Выбрать жидкость",
+  "gui.wirelesslogistics.pick.chemical": "Выбрать химикат"
 }

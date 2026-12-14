@@ -14,7 +14,6 @@ import net.minecraft.world.level.block.state.BlockState
 import net.neoforged.neoforge.network.PacketDistributor
 import org.cloudea.wirelesslogistics.access.OwnerPermissions
 import org.cloudea.wirelesslogistics.graph.Graph
-import org.cloudea.wirelesslogistics.graph.node.functions.FunctionNode
 import org.cloudea.wirelesslogistics.network.packet.EditorClosedPacket
 import org.cloudea.wirelesslogistics.network.packet.GraphRequestPacket
 import org.cloudea.wirelesslogistics.network.packet.GraphUpdatePacket
@@ -204,15 +203,8 @@ class ControllerBlockEntity(pos: BlockPos, state: BlockState) :
         components.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(tag))
     }
 
-    override fun getCustomName(): Component {
-        val baseName = name.string
-        val nodeCount = graph.nodes.size
-        val linkCount = graph.links.size
-        val functionCount = graph.nodes.count { it is FunctionNode }
-        return Component.literal("$baseName [nodes: $nodeCount, links: $linkCount, functions: $functionCount]")
-    }
-
-    override fun getDisplayName(): Component = customName
+    /** The name is the block's, in the player's language; what the graph holds shows in the item's tooltip **/
+    override fun getDisplayName(): Component = name
 
     override fun getName(): Component {
         return blockState.block.name

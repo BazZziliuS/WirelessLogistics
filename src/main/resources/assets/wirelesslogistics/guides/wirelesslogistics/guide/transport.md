@@ -47,6 +47,8 @@ ingredients. Machines of other mods follow their own side settings (Mekanism: se
 ## Fluids
 
 **Extract Fluid** and **Insert Fluid** work like their item versions, in mB. Insert Fluid has a 16 000 mB tank.
+A **Filter** on *filter out* of Extract Fluid picks fluids by name, id (`minecraft:water`) or fluid tag
+(`#c:water`); its search lists fluids then.
 
 ## Energy
 

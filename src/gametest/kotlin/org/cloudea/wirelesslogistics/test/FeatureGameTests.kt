@@ -70,6 +70,83 @@ object FeatureGameTests {
         }
     }
 
+    /** A Filter on Extract Fluid: [pattern] in [match] mode, [mode] whitelist or blacklist **/
+    private fun GameTestHelper.filteredWater(pattern: String, match: String, mode: String) {
+        setBlock(SOURCE, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3))
+        setBlock(TARGET, Blocks.CAULDRON)
+        with(GraphFixture.create(this@filteredWater)) {
+            val tick = node(TickNode()).apply { Rate.value = 5 }
+            val extract = node(ExtractFluidNode())
+            val insert = node(InsertFluidNode())
+            val filter = node(FilterNode()).apply {
+                NameRegex.value = pattern
+                Match.value = FilterNode.MATCH_MODES.indexOf(match)
+                Mode.value = FilterNode.LIST_MODES.indexOf(mode)
+            }
+            link(tick.OnTick, extract.DoAction)
+            link(block(SOURCE).Link, extract.InputBlock)
+            link(extract.Output, insert.Tank)
+            link(extract.Filter, filter.FilterIn)
+            link(extract.PassEvent, insert.DoAction)
+            link(block(TARGET).Link, insert.OutputBlock)
+        }
+    }
+
+    @JvmStatic
+    @GameTest(template = TEMPLATE)
+    fun fluidFilterBlacklistKeepsWater(helper: GameTestHelper) {
+        helper.filteredWater("minecraft:water", FilterNode.ID, FilterNode.BLACKLIST)
+        helper.runAtTickTime(40) {
+            helper.assertBlockPresent(Blocks.WATER_CAULDRON, SOURCE)
+            helper.assertBlockPresent(Blocks.CAULDRON, TARGET)
+            helper.succeed()
+        }
+    }
+
+    @JvmStatic
+    @GameTest(template = TEMPLATE)
+    fun fluidFilterPassesWaterByTag(helper: GameTestHelper) {
+        helper.filteredWater("#minecraft:water", FilterNode.TAG, FilterNode.WHITELIST)
+        helper.succeedWhen {
+            helper.assertBlockPresent(Blocks.WATER_CAULDRON, TARGET)
+            helper.assertBlockPresent(Blocks.CAULDRON, SOURCE)
+        }
+    }
+
+    @JvmStatic
+    @GameTest(template = TEMPLATE)
+    fun fluidFilterByNameRefusesLava(helper: GameTestHelper) {
+        // "Lava" is not water: a whitelist of it lets nothing through
+        helper.filteredWater("Lava", FilterNode.NAME, FilterNode.WHITELIST)
+        helper.runAtTickTime(40) {
+            helper.assertBlockPresent(Blocks.WATER_CAULDRON, SOURCE)
+            helper.succeed()
+        }
+    }
+
+    @JvmStatic
+    @GameTest(template = TEMPLATE)
+    fun controllerStacksTo64AndTellsItsGraph(helper: GameTestHelper) {
+        val stack = ItemStack(org.cloudea.wirelesslogistics.registry.ModItems.CONTROLLER.get())
+        helper.assertTrue(stack.maxStackSize == 64, "a controller stacks to 64, not ${stack.maxStackSize}")
+        // a broken controller with a graph: its name is the block's, the graph is in the tooltip
+        helper.setBlock(SOURCE, Blocks.CHEST)
+        val fixture = GraphFixture.create(helper)
+        fixture.itemChain()
+        val tile = fixture.tile
+        helper.assertTrue(tile.customName == null, "the controller has no made-up name (${tile.customName})")
+        val drops = net.minecraft.world.level.block.Block.getDrops(tile.blockState, helper.level, tile.blockPos, tile)
+        val drop = drops.single()
+        helper.assertTrue(!drop.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME), "the dropped controller has no name of its own")
+        val lines = ArrayList<net.minecraft.network.chat.Component>()
+        drop.item.appendHoverText(drop, net.minecraft.world.item.Item.TooltipContext.of(helper.level), lines, net.minecraft.world.item.TooltipFlag.NORMAL)
+        val graph = lines.mapNotNull { it.contents as? net.minecraft.network.chat.contents.TranslatableContents }
+            .firstOrNull { it.key == "tooltip.wirelesslogistics.controller.graph" }
+        helper.assertTrue(graph != null && graph.args.toList() == listOf(tile.graph.nodes.size, tile.graph.links.size),
+            "the tooltip tells the graph (${lines.map { it.string }})")
+        helper.succeed()
+    }
+
     @JvmStatic
     @GameTest(template = TEMPLATE)
     fun insertLimitKeepsTargetCount(helper: GameTestHelper) {

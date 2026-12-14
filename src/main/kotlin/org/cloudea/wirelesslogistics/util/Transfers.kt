@@ -66,6 +66,29 @@ object Transfers {
         return to.fill(drained, IFluidHandler.FluidAction.EXECUTE)
     }
 
+    /**
+     * Like [fluid], only the fluids [accept] lets through are taken: tank by tank, so a refused fluid in the first
+     * tank does not stop the others.
+     */
+    fun fluid(from: IFluidHandler, to: IFluidHandler, amount: Int, accept: (net.neoforged.neoforge.fluids.FluidStack) -> Boolean): Int {
+        var left = amount.coerceIn(0, ServerConfig.maxFluidPerOperation)
+        var moved = 0
+        for (tank in 0 until from.tanks) {
+            if (left <= 0) break
+            val inTank = from.getFluidInTank(tank)
+            if (inTank.isEmpty || !accept(inTank)) continue
+            val offered = from.drain(inTank.copyWithAmount(minOf(left, inTank.amount)), IFluidHandler.FluidAction.SIMULATE)
+            if (offered.isEmpty) continue
+            val accepted = to.fill(offered, IFluidHandler.FluidAction.SIMULATE)
+            if (accepted <= 0) continue
+            val drained = from.drain(offered.copyWithAmount(accepted), IFluidHandler.FluidAction.EXECUTE)
+            val filled = to.fill(drained, IFluidHandler.FluidAction.EXECUTE)
+            moved += filled
+            left -= filled
+        }
+        return moved
+    }
+
     /** Total number of items in [handler] **/
     fun countItems(handler: IItemHandler): Int {
         var total = 0

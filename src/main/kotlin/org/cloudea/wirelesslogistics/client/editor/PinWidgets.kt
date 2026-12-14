@@ -42,16 +42,16 @@ private val faces: Array<String> get() = Direction.entries.map(EditorLang::face)
  */
 internal fun comboBox(label: String, current: ImInt, items: Array<String>): Boolean {
     var changed = false
-    // inside a node the field is as wide as its longest option, the node grows to fit
-    if (NodeRenderer.context.insideNode) {
-        val longest = items.maxOfOrNull { textWidth(it) } ?: 0f
-        val style = ImGui.getStyle()
-        ImGui.setNextItemWidth(maxOf(ImGui.calcItemWidth(), longest + ImGui.getFrameHeight() + style.framePaddingX * 2))
-    }
+    // the field is as wide as its longest option with some room to spare: inside a node the node grows to fit,
+    // in the properties panel up to the width there is
+    val longest = items.maxOfOrNull { textWidth(it) } ?: 0f
+    val needed = longest + ImGui.getFrameHeight() + ImGui.getStyle().framePaddingX * 4
+    if (NodeRenderer.context.insideNode) ImGui.setNextItemWidth(maxOf(ImGui.calcItemWidth(), needed))
+    else ImGui.setNextItemWidth(maxOf(ImGui.calcItemWidth(), minOf(needed, ImGui.getContentRegionAvailX())))
     // the list is at least as wide as its longest option at the UI size, no option gets cut off
     ImGui.pushFont(Gui.uiFont)
     val style = ImGui.getStyle()
-    val listWidth = (items.maxOfOrNull { textWidth(it) } ?: 0f) + style.windowPaddingX * 2 + style.framePaddingX * 2 + style.scrollbarSize
+    val listWidth = (items.maxOfOrNull { textWidth(it) } ?: 0f) + style.windowPaddingX * 2 + style.framePaddingX * 4 + style.scrollbarSize + 12.dp
     ImGui.popFont()
     ImGui.setNextWindowSize(maxOf(ImGui.calcItemWidth(), listWidth), 0f)
     if (ImGui.beginCombo(label, items.getOrElse(current.get()) { "" }, imgui.flag.ImGuiComboFlags.HeightLarge)) {

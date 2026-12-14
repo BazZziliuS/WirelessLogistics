@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.6.1] - 2026-12-14
+
+### Added
+
+- Extract Fluid and Extract Chemical have a *filter out*: a Filter picks fluids and chemicals by name, id or tag, and
+  its search then lists fluids or Mekanism chemicals.
+- The palette shows the Filter in the Fluids and Mekanism categories too.
+- The tooltip of a controller that keeps a graph tells how many nodes and links it has.
+
+### Changed
+
+- A cheaper recipe for the Logistics Controller: iron, redstone, ender pearls and a comparator.
+- The controller stacks to 64.
+- Wider drop-down fields and lists; the Filter's match modes read Name, Id, Tag, With data (NBT), for items, fluids
+  and chemicals alike.
+- A broken controller keeps the block's name in the player's language instead of an English one with its graph;
+  items named that way before lose the old name.
+
 ## [1.6.0] - 2026-12-14
 
 ### Added

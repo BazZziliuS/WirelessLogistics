@@ -6,6 +6,7 @@ import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import org.cloudea.wirelesslogistics.config.ServerConfig
 import org.cloudea.wirelesslogistics.graph.Type
+import org.cloudea.wirelesslogistics.graph.event.FilterEvent
 import org.cloudea.wirelesslogistics.graph.event.TickEvent
 import org.cloudea.wirelesslogistics.graph.node.Node
 import org.cloudea.wirelesslogistics.graph.pin.EventPin
@@ -30,6 +31,38 @@ internal object ChemicalTransfers {
         return taken.amount - rest.amount
     }
 
+    /** Like [move], only the chemicals [accept] lets through are taken, tank by tank **/
+    fun move(from: IChemicalHandler, to: IChemicalHandler, amount: Long, accept: (mekanism.api.chemical.ChemicalStack) -> Boolean): Long {
+        var left = amount.coerceIn(0, ServerConfig.maxFluidPerOperation.toLong())
+        var moved = 0L
+        for (tank in 0 until from.chemicalTanks) {
+            if (left <= 0) break
+            val inTank = from.getChemicalInTank(tank)
+            if (inTank.isEmpty || !accept(inTank)) continue
+            val offered = from.extractChemical(tank, minOf(left, inTank.amount), Action.SIMULATE)
+            if (offered.isEmpty) continue
+            val accepted = offered.amount - to.insertChemical(offered, Action.SIMULATE).amount
+            if (accepted <= 0) continue
+            val taken = from.extractChemical(tank, accepted, Action.EXECUTE)
+            val rest = to.insertChemical(taken, Action.EXECUTE)
+            if (!rest.isEmpty) from.insertChemical(tank, rest, Action.EXECUTE)
+            moved += taken.amount - rest.amount
+            left -= taken.amount - rest.amount
+        }
+        return moved
+    }
+
+    /** Asks the filter linked to [pin] about [stack] **/
+    fun passes(pin: EventPin<FilterEvent>, event: FilterEvent, stack: mekanism.api.chemical.ChemicalStack): Boolean {
+        event.subject = org.cloudea.wirelesslogistics.graph.event.FilterSubject(
+            stack.textComponent.string,
+            stack.typeRegistryName.toString(),
+        ) { tag -> stack.`is`(net.minecraft.tags.TagKey.create(mekanism.api.MekanismAPI.CHEMICAL_REGISTRY_NAME, tag)) }
+        event.accepted = false
+        pin.callEvent(event)
+        return event.accepted
+    }
+
     fun count(handler: IChemicalHandler): Long {
         var total = 0L
         for (tank in 0 until handler.chemicalTanks) total += handler.getChemicalInTank(tank).amount
@@ -40,18 +73,27 @@ internal object ChemicalTransfers {
         pin.links<LinkedPin>().mapNotNull { it.capability(ChemicalCapability.BLOCK) }
 }
 
-/** Takes chemicals (gas, infusion, pigment, slurry) out of the linked Mekanism blocks **/
+/** Takes chemicals (gas, infusion, pigment, slurry) out of the linked Mekanism blocks, through a Filter if one is linked **/
 class ExtractChemicalNode : Node("Extract Chemical") {
     val DoAction by input(EventPin("event in", ::onEvent))
     val InputBlock by input(StorePin("block in", 0))
     val Rate by input(VarPin("rate in", Type.INT, 1000))
     val PassEvent by output(EventPin("event out", TickEvent::class))
+    val Filter by output(EventPin("filter out", FilterEvent::class))
     val Output by output(ChemicalPin("chemical out"))
 
     private fun onEvent(event: TickEvent) {
         val rate = Rate(1000)!!.toLong()
         val sources = ChemicalTransfers.handlers(InputBlock)
-        Output.links<ChemicalPin>().forEach { tank -> sources.forEach { ChemicalTransfers.move(it, tank, rate) } }
+        val filter = if (Filter.isLinked()) FilterEvent() else null
+        var moved = 0L
+        Output.links<ChemicalPin>().forEach { tank ->
+            sources.forEach { source ->
+                moved += if (filter == null) ChemicalTransfers.move(source, tank, rate)
+                else ChemicalTransfers.move(source, tank, rate) { ChemicalTransfers.passes(Filter, filter, it) }
+            }
+        }
+        graph.activity?.moved(id, moved.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         event.sender = PassEvent
         PassEvent.callEvent(event)
     }
@@ -61,6 +103,7 @@ class ExtractChemicalNode : Node("Extract Chemical") {
         put("inputBlock", InputBlock.serializeNBT(registries))
         put("rate", Rate.serializeNBT(registries))
         put("pass", PassEvent.serializeNBT(registries))
+        put("filter", Filter.serializeNBT(registries))
         put("out", Output.serializeNBT(registries))
     }
 
@@ -69,6 +112,7 @@ class ExtractChemicalNode : Node("Extract Chemical") {
         InputBlock.deserializeNBT(registries, getCompound("inputBlock"))
         Rate.deserializeNBT(registries, getCompound("rate"))
         PassEvent.deserializeNBT(registries, getCompound("pass"))
+        if (contains("filter")) Filter.deserializeNBT(registries, getCompound("filter"))
         Output.deserializeNBT(registries, getCompound("out"))
     }
 }

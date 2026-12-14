@@ -361,8 +361,8 @@ object ControllerGameTests {
         helper.assertTrue(drop.`is`(ModItems.CONTROLLER.get()), "the block must drop itself")
         val data = drop.get(DataComponents.BLOCK_ENTITY_DATA) ?: return helper.fail("the drop has no block entity data")
         helper.assertTrue(data.contains("graph"), "the drop must carry the graph")
-        val name = drop.get(DataComponents.CUSTOM_NAME)?.string ?: ""
-        helper.assertTrue(name.contains("nodes: 2"), "the drop should be named after its graph, is '$name'")
+        // the name stays the block's, in the player's language: what the graph holds is in the tooltip
+        helper.assertTrue(!drop.has(DataComponents.CUSTOM_NAME), "the drop has no name of its own, is '${drop.get(DataComponents.CUSTOM_NAME)?.string}'")
 
         // Placing it again restores the graph
         helper.setBlock(TARGET, ModBlocks.CONTROLLER.get())

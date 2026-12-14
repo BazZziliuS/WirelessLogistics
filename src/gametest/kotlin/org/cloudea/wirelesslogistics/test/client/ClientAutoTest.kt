@@ -1026,6 +1026,21 @@ object ClientAutoTest {
             val tags = ItemPicker.search(ItemPicker.Kind.ITEM_TAG, "", filter.id).take(30)
             screenshot("item_search_near")
             log("tags at hand: ${tags.take(10)}")
+            // a Filter of an Extract Fluid node offers fluids, of an Extract Chemical node chemicals
+            val fluids = org.cloudea.wirelesslogistics.graph.node.fluids.ExtractFluidNode()
+            tile.graph.addNode(fluids)
+            val fluidFilter = FilterNode()
+            tile.graph.addNode(fluidFilter)
+            tile.graph.link(fluidFilter.FilterIn, fluids.Filter)
+            check(ItemPicker.kindOf(fluidFilter.NameRegex) == ItemPicker.Kind.FLUID_NAME, "the filter of a fluid node names fluids (${ItemPicker.kindOf(fluidFilter.NameRegex)})")
+            check(ItemPicker.search(ItemPicker.Kind.FLUID_ID, "water").firstOrNull() == "minecraft:water", "the fluid search finds water")
+            val palette = org.cloudea.wirelesslogistics.client.editor.NodePalette.byCategory
+            check(palette["fluids"]?.any { it.name == "Filter" } == true, "the palette shows the Filter among the fluid nodes")
+            check("#minecraft:lava" in ItemPicker.search(ItemPicker.Kind.FLUID_TAG, "lava"), "and fluid tags")
+            val chemicals = ItemPicker.search(ItemPicker.Kind.CHEMICAL_ID, "hydrogen")
+            check(!net.neoforged.fml.ModList.get().isLoaded("mekanism") || "mekanism:hydrogen" in chemicals, "the chemical search finds hydrogen ($chemicals)")
+            tile.graph.removeNode(fluidFilter.id)
+            tile.graph.removeNode(fluids.id)
         }
         // the first Escape leaves the search field, the second closes the list
         step(5) { Input.key(GLFW.GLFW_KEY_ESCAPE) }

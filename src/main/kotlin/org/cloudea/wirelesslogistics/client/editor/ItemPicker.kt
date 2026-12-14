@@ -25,7 +25,18 @@ import org.cloudea.wirelesslogistics.graph.pin.VarPin
  */
 internal object ItemPicker {
     /** ME: the item (or fluid) of an ME node, what its network holds and can craft comes first **/
-    enum class Kind { ITEM_ID, ITEM_NAME, ITEM_TAG, ITEM_EXACT, ME }
+    enum class Kind(val target: Target = Target.ITEMS) {
+        ITEM_ID, ITEM_NAME, ITEM_TAG, ITEM_EXACT, ME,
+        /** A Filter of an Extract Fluid node **/
+        FLUID_ID(Target.FLUIDS), FLUID_NAME(Target.FLUIDS), FLUID_TAG(Target.FLUIDS),
+        /** A Filter of an Extract Chemical node (Mekanism) **/
+        CHEMICAL_ID(Target.CHEMICALS), CHEMICAL_NAME(Target.CHEMICALS), CHEMICAL_TAG(Target.CHEMICALS);
+
+        val isTag get() = this == ITEM_TAG || this == FLUID_TAG || this == CHEMICAL_TAG
+        val isName get() = this == ITEM_NAME || this == FLUID_NAME || this == CHEMICAL_NAME
+    }
+
+    enum class Target { ITEMS, FLUIDS, CHEMICALS }
 
     /** [names]: more words it is found by, a tag's items in the language of the game **/
     private class Entry(val item: Item, val value: String, val title: String, val subtitle: String, names: String = "") {
@@ -126,11 +137,27 @@ internal object ItemPicker {
     fun kindOf(pin: VarPin): Kind? {
         val node = pin.parent
         return when {
-            node is FilterNode && pin === node.NameRegex -> when (node.Match.choice) {
-                FilterNode.ID -> Kind.ITEM_ID
-                FilterNode.TAG -> Kind.ITEM_TAG
-                FilterNode.ITEM -> Kind.ITEM_EXACT
-                else -> Kind.ITEM_NAME
+            node is FilterNode && pin === node.NameRegex -> {
+                // what the filter decides on: the node it is linked to takes items, fluids or chemicals
+                val sources = node.FilterIn.links<org.cloudea.wirelesslogistics.graph.pin.Pin>().map { it.parent }
+                when {
+                    sources.any { it is org.cloudea.wirelesslogistics.graph.node.fluids.ExtractFluidNode } -> when (node.Match.choice) {
+                        FilterNode.TAG -> Kind.FLUID_TAG
+                        FilterNode.NAME -> Kind.FLUID_NAME
+                        else -> Kind.FLUID_ID
+                    }
+                    sources.any { it.name == "Extract Chemical" } -> when (node.Match.choice) {
+                        FilterNode.TAG -> Kind.CHEMICAL_TAG
+                        FilterNode.NAME -> Kind.CHEMICAL_NAME
+                        else -> Kind.CHEMICAL_ID
+                    }
+                    else -> when (node.Match.choice) {
+                        FilterNode.ID -> Kind.ITEM_ID
+                        FilterNode.TAG -> Kind.ITEM_TAG
+                        FilterNode.ITEM -> Kind.ITEM_EXACT
+                        else -> Kind.ITEM_NAME
+                    }
+                }
             }
             pin.name == "item in" -> Kind.ME
             else -> null
@@ -150,7 +177,12 @@ internal object ItemPicker {
             search.set(openQuery)
             open(popup, pin, kind)
         }
-        if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text(if (kind == Kind.ITEM_TAG) "pick.tag" else "pick.item"))
+        if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text(when {
+            kind.isTag -> "pick.tag"
+            kind.target == Target.FLUIDS -> "pick.fluid"
+            kind.target == Target.CHEMICALS -> "pick.chemical"
+            else -> "pick.item"
+        }))
         if (!ImGui.beginPopup(popup)) return null
         // the list opens at the normal UI size, also inside a zoomed canvas
         ImGui.pushFont(Gui.uiFont)
@@ -170,7 +202,7 @@ internal object ItemPicker {
         // the inventory may have changed since the last time
         sourceEntries = null
         shownQuery = null
-        if (kind == Kind.ME) requestMeContents(pin) else requestBlockContents(pin)
+        if (kind == Kind.ME) requestMeContents(pin) else if (kind.target == Target.ITEMS) requestBlockContents(pin)
         ImGui.openPopup(popup)
     }
 
@@ -193,7 +225,13 @@ internal object ItemPicker {
             Kind.ITEM_TAG -> net.minecraft.resources.ResourceLocation.tryParse(value.removePrefix("#"))
                 ?.let { BuiltInRegistries.ITEM.getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, it)).orElse(null) }
                 ?.firstOrNull()?.value()
-            Kind.ITEM_NAME -> entries(Kind.ITEM_NAME).firstOrNull { it.value == value }?.item
+            Kind.ITEM_NAME, Kind.FLUID_NAME -> entries(kind).firstOrNull { it.value == value }?.item
+            Kind.FLUID_ID -> net.minecraft.resources.ResourceLocation.tryParse(value)?.let { BuiltInRegistries.FLUID.getOptional(it).orElse(null) }?.bucket
+            Kind.FLUID_TAG -> net.minecraft.resources.ResourceLocation.tryParse(value.removePrefix("#"))
+                ?.let { BuiltInRegistries.FLUID.getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.FLUID, it)).orElse(null) }
+                ?.firstOrNull()?.value()?.bucket
+            // chemicals have no item to show
+            Kind.CHEMICAL_ID, Kind.CHEMICAL_NAME, Kind.CHEMICAL_TAG -> null
         }?.takeIf { it != Items.AIR }
         return iconItem
     }
@@ -309,6 +347,34 @@ internal object ItemPicker {
         }
         .sortedWith(compareBy({ it.subtitle.substringBefore(':') != "minecraft" }, { it.title.lowercase() }))
 
+    /** Every fluid tag, found by its id and the names of its fluids **/
+    private fun fluidTags(): List<Entry> = BuiltInRegistries.FLUID.tags
+        .toList()
+        .mapNotNull { pair ->
+            val key = pair.first
+            val fluids = pair.second
+            val sources = fluids.map { it.value() }.filter { it.isSource(it.defaultFluidState()) }
+            val first = sources.firstOrNull() ?: fluids.firstOrNull()?.value() ?: return@mapNotNull null
+            val names = sources.take(TAG_NAMES).joinToString(" ") { fluidName(it) }
+            Entry(first.bucket, "#${key.location()}", "#${key.location()}", names.ifEmpty { EditorLang.count("pick.tag_items", fluids.size()) }, names)
+        }
+        .sortedBy { it.title }
+
+    /** The chemicals of Mekanism, or their tags; nothing without Mekanism **/
+    private fun chemicals(kind: Kind): List<Entry> {
+        if (!net.neoforged.fml.ModList.get().isLoaded("mekanism")) return emptyList()
+        val icon = "${Icons.category("mekanism")} "
+        return if (kind == Kind.CHEMICAL_TAG) {
+            org.cloudea.wirelesslogistics.integration.mekanism.ChemicalNames.tags().map { (id, names) ->
+                Entry(Items.AIR, "#$id", "#$id", names, names)
+            }.sortedBy { it.title }
+        } else {
+            org.cloudea.wirelesslogistics.integration.mekanism.ChemicalNames.all().map { (id, name) ->
+                Entry(Items.AIR, if (kind == Kind.CHEMICAL_NAME) escape(name) else id, "$icon$name", id)
+            }.sortedWith(compareBy({ it.subtitle.substringBefore(':') != "mekanism" }, { it.title.lowercase() }))
+        }
+    }
+
     private fun entries(kind: Kind): List<Entry> {
         val language = Minecraft.getInstance().languageManager.selected
         if (language != entriesLanguage) {
@@ -321,6 +387,10 @@ internal object ItemPicker {
             Kind.ITEM_TAG -> tags()
             Kind.ITEM_EXACT -> items(kind)
             Kind.ME -> items(kind) + fluids()
+            Kind.FLUID_ID -> fluids()
+            Kind.FLUID_NAME -> fluids().map { Entry(it.item, escape(it.title.substringAfter(' ')), it.title, it.subtitle) }
+            Kind.FLUID_TAG -> fluidTags()
+            Kind.CHEMICAL_ID, Kind.CHEMICAL_NAME, Kind.CHEMICAL_TAG -> chemicals(kind)
             else -> items(kind)
         }
         entries = entries + (kind to list)
@@ -367,6 +437,8 @@ internal object ItemPicker {
      * data for an exact match, the tags of these items for a tag match.
      */
     private fun sources(kind: Kind, nodeId: Int): List<Entry> {
+        // what the player and the linked blocks hold are items
+        if (kind.target != Target.ITEMS) return emptyList()
         sourceEntries?.let { (key, list) -> if (key == kind to nodeId) return list }
         val player = Minecraft.getInstance().player ?: return emptyList()
         val registries = player.level().registryAccess()

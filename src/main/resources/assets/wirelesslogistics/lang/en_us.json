@@ -133,7 +133,7 @@
   "gui.wirelesslogistics.node.redstone.desc": "Reads the redstone signal of a block, or outputs a signal.",
   "gui.wirelesslogistics.node.extract.desc": "Takes items out of the linked block when an event arrives, at most «rate» per slot.",
   "gui.wirelesslogistics.node.insert.desc": "Puts the incoming items into the linked block.",
-  "gui.wirelesslogistics.node.filter.desc": "Lets only matching items through: by name or id (regular expressions), by item tag, or an item with its data (NBT). The search button picks the item.",
+  "gui.wirelesslogistics.node.filter.desc": "Lets only matching items, fluids or chemicals through: by name or id (regular expressions), by tag, or an item with its data (NBT). Link it to the filter out of Extract, Extract Fluid or Extract Chemical; the search button picks what that node moves.",
   "gui.wirelesslogistics.node.extract_power.desc": "Takes energy out of the linked block when an event arrives.",
   "gui.wirelesslogistics.node.insert_power.desc": "Puts the incoming energy into the linked block.",
   "gui.wirelesslogistics.node.variable.desc": "A constant value that can drive inputs of other nodes.",
@@ -184,9 +184,9 @@
   "gui.wirelesslogistics.choice.unpowered": "While unpowered",
   "gui.wirelesslogistics.choice.pulse": "On pulse",
   "gui.wirelesslogistics.choice.name": "Name",
-  "gui.wirelesslogistics.choice.id": "Item id",
-  "gui.wirelesslogistics.choice.tag": "Item tag",
-  "gui.wirelesslogistics.choice.item": "Item with data (NBT)",
+  "gui.wirelesslogistics.choice.id": "Id",
+  "gui.wirelesslogistics.choice.tag": "Tag",
+  "gui.wirelesslogistics.choice.item": "With data (NBT)",
   "gui.wirelesslogistics.choice.whitelist": "Whitelist",
   "gui.wirelesslogistics.choice.blacklist": "Blacklist",
   "gui.wirelesslogistics.choice.items": "Items",
@@ -552,5 +552,8 @@
   "message.wirelesslogistics.links_added": "Added %s Block Links",
   "message.wirelesslogistics.links_added.full": "Added %s Block Links: the graph is full",
   "gui.wirelesslogistics.activity.steady": "Steady: %s a second for %s s",
-  "gui.wirelesslogistics.activity.summary": "%s in %s s · %s/s on average, %s to %s"
+  "gui.wirelesslogistics.activity.summary": "%s in %s s · %s/s on average, %s to %s",
+  "tooltip.wirelesslogistics.controller.graph": "Graph: %s nodes, %s links",
+  "gui.wirelesslogistics.pick.fluid": "Pick a fluid",
+  "gui.wirelesslogistics.pick.chemical": "Pick a chemical"
 }

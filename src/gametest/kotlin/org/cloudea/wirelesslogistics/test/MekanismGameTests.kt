@@ -65,6 +65,42 @@ object MekanismGameTests {
         }
     }
 
+    /** A blacklist of hydrogen on Extract Chemical: the hydrogen stays in its tank **/
+    @JvmStatic
+    @GameTest(template = "empty")
+    fun chemicalFilterKeepsHydrogen(helper: GameTestHelper) {
+        if (!MekanismCompat.isLoaded) return helper.succeed()
+        val tank = block("basic_chemical_tank")
+        helper.setBlock(SOURCE, tank)
+        helper.setBlock(TARGET, tank)
+        helper.configureSides(SOURCE, DataType.OUTPUT)
+        helper.configureSides(TARGET, DataType.INPUT)
+        val hydrogen = MekanismAPI.CHEMICAL_REGISTRY.get(ResourceLocation.fromNamespaceAndPath("mekanism", "hydrogen"))
+        val source = helper.level.getCapability(ChemicalCapability.BLOCK, helper.absolutePos(SOURCE), Direction.UP)
+            ?: return helper.fail("the Mekanism tank has no chemical handler")
+        source.insertChemical(ChemicalStack(hydrogen, 4000), mekanism.api.Action.EXECUTE)
+        with(GraphFixture.create(helper)) {
+            val tick = node(TickNode()).apply { Rate.value = 2 }
+            val extract = node(ExtractChemicalNode())
+            val insert = node(InsertChemicalNode())
+            val filter = node(org.cloudea.wirelesslogistics.graph.node.items.FilterNode()).apply {
+                NameRegex.value = "mekanism:hydrogen"
+                Match.value = org.cloudea.wirelesslogistics.graph.node.items.FilterNode.MATCH_MODES.indexOf(org.cloudea.wirelesslogistics.graph.node.items.FilterNode.ID)
+                Mode.value = org.cloudea.wirelesslogistics.graph.node.items.FilterNode.LIST_MODES.indexOf(org.cloudea.wirelesslogistics.graph.node.items.FilterNode.BLACKLIST)
+            }
+            link(tick.OnTick, extract.DoAction)
+            link(block(SOURCE).apply { Face.value = Direction.NORTH }.Link, extract.InputBlock)
+            link(extract.Output, insert.Tank)
+            link(extract.Filter, filter.FilterIn)
+            link(extract.PassEvent, insert.DoAction)
+            link(block(TARGET).apply { Face.value = Direction.UP }.Link, insert.OutputBlock)
+        }
+        helper.runAtTickTime(40) {
+            helper.assertTrue(source.getChemicalInTank(0).amount == 4000L, "the blacklisted hydrogen stays, ${source.getChemicalInTank(0)}")
+            helper.succeed()
+        }
+    }
+
     private fun block(path: String) = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("mekanism", path))
 
     /** Energy from one Mekanism energy cube to another, through Extract Power and Insert Power (FE) **/

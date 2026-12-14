@@ -27,7 +27,7 @@ import org.cloudea.wirelesslogistics.integration.mekanism.MekanismCompat
 import kotlin.reflect.KClass
 
 /** A kind of node the player can place in the editor **/
-class NodeType<T : Node>(val category: String, private val factory: () -> T) {
+class NodeType<T : Node>(val category: String, private val factory: () -> T, val alsoIn: List<String> = emptyList()) {
     /** An unattached instance, to look at the name and pins of this type **/
     val prototype: T by lazy(factory)
 
@@ -54,7 +54,9 @@ object ModNodes {
     val TIME_WEATHER = register("world") { org.cloudea.wirelesslogistics.graph.node.world.TimeWeatherNode() }
     val EXTRACT_ITEMS = register("items") { ExtractNode() }
     val INSERT_ITEMS = register("items") { InsertNode() }
-    val FILTER = register("items") { FilterNode() }
+    // a Filter decides on fluids and chemicals as well: the palette shows it in their categories too
+    val FILTER: NodeType<FilterNode> = NodeType("items", { FilterNode() }, listOfNotNull("fluids", "mekanism".takeIf { MekanismCompat.isLoaded }))
+        .also(types::add)
     val EXTRACT_FLUID = register("fluids") { ExtractFluidNode() }
     val INSERT_FLUID = register("fluids") { InsertFluidNode() }
     val EXTRACT_POWER = register("power") { ExtractPowerNode() }
@@ -117,7 +119,15 @@ object ModNodes {
     fun byKey(key: String): NodeType<*>? = types.firstOrNull { it.key == key }
 
     /** Node types by category, in registration order **/
-    val byCategory: Map<String, List<NodeType<*>>> by lazy { types.groupBy { it.category } }
+    val byCategory: Map<String, List<NodeType<*>>> by lazy { group(types) }
+
+    /** [list] by category, in the order of the categories; a type is also listed (last) in its [NodeType.alsoIn] **/
+    fun group(list: List<NodeType<*>>): Map<String, List<NodeType<*>>> {
+        val grouped = LinkedHashMap<String, MutableList<NodeType<*>>>()
+        for (type in list) grouped.getOrPut(type.category) { ArrayList() } += type
+        for (type in list) for (other in type.alsoIn) grouped[other]?.add(type)
+        return grouped
+    }
 
     private val byClass: Map<KClass<*>, NodeType<*>> by lazy { types.associateBy { it.nodeClass } }
 

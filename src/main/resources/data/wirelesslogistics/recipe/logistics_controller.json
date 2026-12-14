@@ -2,25 +2,22 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "XSX",
-    "AFA",
-    "GGG"
+    "IPI",
+    "RCR",
+    "IPI"
   ],
   "key": {
-    "X": {
-      "item": "minecraft:diamond"
+    "I": {
+      "tag": "c:ingots/iron"
     },
-    "S": {
-      "item": "minecraft:nether_star"
+    "P": {
+      "tag": "c:ender_pearls"
     },
-    "A": {
-      "item": "minecraft:cobblestone_wall"
+    "R": {
+      "tag": "c:dusts/redstone"
     },
-    "G": {
-      "item": "minecraft:smooth_stone"
-    },
-    "F": {
-      "item": "minecraft:netherite_ingot"
+    "C": {
+      "item": "minecraft:comparator"
     }
   },
   "result": {
