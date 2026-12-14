@@ -384,10 +384,10 @@ object ClientAutoTest {
             mc.tutorial.setStep(net.minecraft.client.tutorial.TutorialSteps.NONE)
             mc.toasts.clear()
             val middle = Vec3.atCenterOf(controllerPos).add(Vec3.atCenterOf(chestPos)).scale(0.5)
-            teleport(middle.add(-3.6, 2.6, -3.2))
+            teleport(middle.add(-3.7, 2.4, -3.3))
         }
         step(10) {
-            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(controllerPos).add(Vec3.atCenterOf(chestPos)).scale(0.5))
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(controllerPos).add(Vec3.atCenterOf(chestPos)).scale(0.5).add(0.0, 1.0, 0.0))
             screen?.let { mc.setScreen(null) }
         }
         step(10) {
@@ -396,14 +396,38 @@ object ClientAutoTest {
         }
         step(10) { screenshot("readme_world") }
         step(5) {
-            // in front of the screen (the controller looks west), a little to the side and above
-            teleport(Vec3.atCenterOf(controllerPos).add(-2.1, 0.2, -1.3))
+            // in front of the screen (the controller looks west), a little to the side (the chests behind the camera)
+            teleport(Vec3.atCenterOf(controllerPos).add(-2.1, 0.5, 1.5))
         }
         step(10) {
             LinkHighlight.hide()
-            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(controllerPos).add(0.0, 0.1, 0.0))
+            // the middle of the rack, two blocks tall
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(controllerPos).add(0.0, 0.55, 0.0))
         }
         step(10) { screenshot("readme_controller") }
+        // the model: it unfolds when placed (as if the player had just placed it), then works; at night it glows
+        step(5) { teleport(Vec3.atCenterOf(controllerPos).add(-3.4, 0.9, -2.2)) }
+        step(10) {
+            mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(controllerPos).add(0.0, 0.5, 0.0))
+            val above = mc.level!!.getBlockState(controllerPos.above())
+            check(above.`is`(org.cloudea.wirelesslogistics.registry.ModBlocks.CONTROLLER.get()), "the controller stands with its top, above is $above")
+            (mc.level!!.getBlockEntity(controllerPos) as org.cloudea.wirelesslogistics.block.entity.ControllerBlockEntity).placedAt = mc.level!!.gameTime
+        }
+        step(10) { screenshot("30_deploy_a") }
+        step(6) { screenshot("30_deploy_b") }
+        step(6) { screenshot("30_deploy_c") }
+        step(30) { screenshot("30_deploy_d") }
+        step(5) { screenshot("31_deployed") }
+        step(20) { onServer { level -> level.setDayTime(18000) } }
+        step(5) { screenshot("32_glow") }
+        step(5) {
+            onServer { level -> level.setDayTime(6000) }
+            mc.options.hideGui = false
+            mc.player!!.inventory.selected = 0
+            mc.player!!.inventory.setItem(0, net.minecraft.world.item.ItemStack(org.cloudea.wirelesslogistics.registry.ModItems.CONTROLLER.get()))
+        }
+        step(20) { screenshot("33_item") }
+        step(5) { mc.player!!.inventory.setItem(0, net.minecraft.world.item.ItemStack.EMPTY) }
         step(5) {
             mc.options.hideGui = false
             teleport(home)

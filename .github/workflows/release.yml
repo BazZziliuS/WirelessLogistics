@@ -166,6 +166,7 @@ jobs:
 
           dependencies: |
             kotlinforforge(required){modrinth:kotlin-for-forge}{curseforge:351264}
+            geckolib(required){modrinth:geckolib}{curseforge:388172}
             mekanism(optional){modrinth:mekanism}{curseforge:268560}
             mekanismgenerators(optional){modrinth:mekanism-generators}{curseforge:268566}
             ae2(optional){modrinth:ae2}{curseforge:223794}

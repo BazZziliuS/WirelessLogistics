@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [Unreleased]
+
+### Changed
+
+- The Logistics Controller has a new model: a rack two blocks tall in the style of Mekanism. A drive bay for each
+  kind of thing it moves (items, energy, fluids, chemicals) with its own light, ports with coloured rings, a screen
+  with a node graph and an emitter on top.
+- When placed, the controller unfolds: the top rises, the screen switches on, the drive bays slide out one after the
+  other and the emitter comes up. While its graph runs, the emitter turns, the drive lights blink and a packet runs
+  across the screen; it stands still when redstone switches it off or the graph is paused.
+- The screen, the lights and the edge strips glow in the dark.
+- The controller needs a free block above it. Breaking either half breaks the whole controller, which drops once,
+  with its graph. A controller placed by an older version gets its top on its own when the block above it is free,
+  and draws as the cabinet alone otherwise.
+- [GeckoLib](https://modrinth.com/mod/geckolib) is now required.
+
 ## [1.6.1] - 2026-12-14
 
 ### Added

@@ -72,7 +72,8 @@ object LinkHighlight {
                 val color = if (target.inRange) LINKED else SelectionRenderer.ERROR
                 face(target.pos, target.face, color, (0.2f + 0.2f * pulse) * fade)
             }
-            outline(center, CONTROLLER, fade)
+            // the controller is a rack two blocks tall
+            outline(center, CONTROLLER, fade, height = 2)
             for (target in targets) {
                 val color = if (target.inRange) LINKED else SelectionRenderer.ERROR
                 outline(target.pos, color, 0.95f * fade)

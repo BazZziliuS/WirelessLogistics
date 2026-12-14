@@ -39,7 +39,7 @@ nodes, such as "every 20 ticks, take iron out of this chest, pass it through a f
 graph runs on the server, keeps working while nobody is around, and stays with the controller when you break it.
 
 <div align="center">
-<img src="docs/images/controller.png" alt="The Logistics Controller: a screen showing its graph, ports for items, energy, fluids and chemicals, and an antenna" width="640">
+<img src="docs/images/controller.png" alt="The Logistics Controller: a rack two blocks tall with a drive bay for items, energy, fluids and chemicals, a screen showing its graph and a wireless emitter on top" width="640">
 </div>
 
 ## Features
@@ -65,13 +65,14 @@ graph runs on the server, keeps working while nobody is around, and stays with t
 
 1. Install [NeoForge](https://neoforged.net/) **21.1.x** for Minecraft **1.21.1**.
 2. Install [Kotlin for Forge](https://modrinth.com/mod/kotlin-for-forge), because the mod is written in Kotlin.
-3. Put the mod jar into your `mods` folder. The mod is needed on both the client and the server.
+3. Install [GeckoLib](https://modrinth.com/mod/geckolib), which draws and animates the controller.
+4. Put the mod jar into your `mods` folder. The mod is needed on both the client and the server.
 
 All integrations are optional. Each one turns itself on when its mod is installed.
 
 ## Quick start
 
-1. Craft and place a **Logistics Controller**, then **right click** it.
+1. Craft and place a **Logistics Controller** (it is two blocks tall), then **right click** it.
 2. Press **Space** on the canvas and add a *Tick* node, two *Block Link* nodes, an *Extract* node and an *Insert* node.
 3. In each *Block Link* node press **Select** and click a chest in the world.
 4. Link Tick → Extract → Insert, and link each block to the *block in* pin of its node.

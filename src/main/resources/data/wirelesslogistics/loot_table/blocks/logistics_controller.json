@@ -18,6 +18,15 @@
           ],
           "name": "wirelesslogistics:logistics_controller"
         }
+      ],
+      "conditions": [
+        {
+          "condition": "minecraft:block_state_property",
+          "block": "wirelesslogistics:logistics_controller",
+          "properties": {
+            "half": "lower"
+          }
+        }
       ]
     }
   ]

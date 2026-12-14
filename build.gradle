@@ -248,6 +248,8 @@ dependencies {
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-1.21.1:1.0.6") { transitive = false }
     // Jade: what a controller is doing, when looking at it
     implementation "maven.modrinth:jade:15.10.6+neoforge"
+    // GeckoLib: the animated model of the logistics controller (required)
+    implementation "maven.modrinth:geckolib:k7D9pAsm"
     // spark profiler in the dev runs, for the load test and for looking at performance in game (/spark)
     runtimeOnly "maven.modrinth:spark:1.10.124-neoforge"
     // JEI: recipes of the items in the editor (R / U), the controller's info page

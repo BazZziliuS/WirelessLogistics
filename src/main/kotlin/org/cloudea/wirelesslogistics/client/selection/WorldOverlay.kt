@@ -71,12 +71,12 @@ internal class WorldOverlay {
     }
 
     /** The 12 edges of a block **/
-    fun outline(pos: BlockPos, rgb: Int, alpha: Float, grow: Float = 0.002f) {
+    fun outline(pos: BlockPos, rgb: Int, alpha: Float, grow: Float = 0.002f, height: Int = 1) {
         val x0 = pos.x - grow
         val y0 = pos.y - grow
         val z0 = pos.z - grow
         val x1 = pos.x + 1 + grow
-        val y1 = pos.y + 1 + grow
+        val y1 = pos.y + height + grow
         val z1 = pos.z + 1 + grow
         for (y in floatArrayOf(y0, y1)) for (z in floatArrayOf(z0, z1)) line(x0, y, z, x1, y, z, rgb, alpha)
         for (x in floatArrayOf(x0, x1)) for (z in floatArrayOf(z0, z1)) line(x, y0, z, x, y1, z, rgb, alpha)

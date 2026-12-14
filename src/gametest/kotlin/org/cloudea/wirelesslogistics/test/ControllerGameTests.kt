@@ -11,6 +11,8 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.neoforged.neoforge.gametest.GameTestHolder
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
+import org.cloudea.wirelesslogistics.block.HALF
 import org.cloudea.wirelesslogistics.block.entity.ControllerBlockEntity
 import org.cloudea.wirelesslogistics.graph.Type
 import org.cloudea.wirelesslogistics.graph.node.functions.CallNode
@@ -370,6 +372,68 @@ object ControllerGameTests {
         data.loadInto(placed, helper.level.registryAccess())
         helper.assertTrue(placed.graph.nodes.size == 2, "placed block should get the 2 nodes back, has ${placed.graph.nodes.size}")
         helper.succeed()
+    }
+
+    /**
+     * The controller is a rack two blocks tall: it grows its top, breaking the top breaks it all and drops it once,
+     * with its graph; breaking the bottom takes the top along; the top passes nothing of its own.
+     */
+    @JvmStatic
+    @GameTest(template = TEMPLATE)
+    fun controllerIsTwoBlocksTall(helper: GameTestHelper) {
+        val fixture = GraphFixture.create(helper)
+        fixture.node(TickNode())
+        val pos = helper.absolutePos(CONTROLLER)
+        val level = helper.level
+        val top = pos.above()
+        helper.runAfterDelay(2) {
+            // a controller set without its top (like the ones of older versions) gets it on its first tick
+            val state = level.getBlockState(top)
+            helper.assertTrue(state.`is`(ModBlocks.CONTROLLER.get()) && state.getValue(HALF) == DoubleBlockHalf.UPPER, "the controller grows its top, above is $state")
+            helper.assertTrue(level.getBlockEntity(top) == null, "the top holds no block entity")
+            helper.assertTrue(Block.getDrops(state, level, top, null).isEmpty(), "the top drops nothing")
+
+            // breaking the top breaks the bottom, which drops the controller with its graph
+            val player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL)
+            val topState = level.getBlockState(top)
+            ModBlocks.CONTROLLER.get().playerWillDestroy(level, top, topState, player)
+            level.removeBlock(top, false)
+            helper.assertTrue(level.getBlockState(pos).isAir, "breaking the top breaks the bottom")
+            val drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity::class.java, net.minecraft.world.phys.AABB(pos).inflate(2.0))
+            val items = drops.map { it.item }.filter { it.`is`(ModItems.CONTROLLER.get()) }
+            helper.assertTrue(items.size == 1 && items[0].count == 1, "one controller drops, got $items")
+            helper.assertTrue(items[0].get(DataComponents.BLOCK_ENTITY_DATA)?.contains("graph") == true, "the drop carries the graph")
+            drops.forEach { it.discard() }
+
+            // breaking the bottom takes the top along, without a drop of its own
+            GraphFixture.create(helper)
+            level.setBlock(top, level.getBlockState(pos).setValue(HALF, DoubleBlockHalf.UPPER), Block.UPDATE_ALL)
+            level.destroyBlock(pos, true)
+            helper.assertTrue(level.getBlockState(top).isAir, "the top goes with the bottom")
+            val after = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity::class.java, net.minecraft.world.phys.AABB(pos).inflate(2.0))
+            helper.assertTrue(after.sumOf { it.item.count } == 1, "breaking the bottom drops one controller, got ${after.map { it.item }}")
+            after.forEach { it.discard() }
+
+            // placed from the item it stands with its top; with no room above it is not placed
+            fun place(at: net.minecraft.core.BlockPos): net.minecraft.world.InteractionResult {
+                val stack = ItemStack(ModItems.CONTROLLER.get())
+                player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack)
+                // a click on the air of [at] itself: air is replaced, the controller goes right there
+                val hit = net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(at), net.minecraft.core.Direction.UP, at, false)
+                return (stack.item as net.minecraft.world.item.BlockItem).place(
+                    net.minecraft.world.item.context.BlockPlaceContext(level, player, net.minecraft.world.InteractionHand.MAIN_HAND, stack, hit))
+            }
+            // where the controller stood
+            level.setBlock(top, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL)
+            val refused = place(pos)
+            helper.assertTrue(!refused.consumesAction() && !level.getBlockState(pos).`is`(ModBlocks.CONTROLLER.get()), "no room above: not placed, $refused, at it ${level.getBlockState(pos)}, above ${level.getBlockState(top)}")
+            level.setBlock(top, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
+            val placed = place(pos)
+            helper.assertTrue(placed.consumesAction(), "the controller is placed where there is room: $placed")
+            val placedTop = level.getBlockState(top)
+            helper.assertTrue(placedTop.`is`(ModBlocks.CONTROLLER.get()) && placedTop.getValue(HALF) == DoubleBlockHalf.UPPER, "placed with its top, above is $placedTop")
+            helper.succeed()
+        }
     }
 
     @JvmStatic

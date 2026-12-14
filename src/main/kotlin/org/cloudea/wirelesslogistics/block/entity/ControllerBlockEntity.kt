@@ -19,12 +19,20 @@ import org.cloudea.wirelesslogistics.network.packet.GraphRequestPacket
 import org.cloudea.wirelesslogistics.network.packet.GraphUpdatePacket
 import org.cloudea.wirelesslogistics.registry.ModBlockEntities
 import org.cloudea.wirelesslogistics.util.putPrimitive
+import software.bernie.geckolib.animatable.GeoBlockEntity
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache
+import software.bernie.geckolib.animation.AnimatableManager
+import software.bernie.geckolib.animation.AnimationController
+import software.bernie.geckolib.animation.AnimationState
+import software.bernie.geckolib.animation.PlayState
+import software.bernie.geckolib.animation.RawAnimation
+import software.bernie.geckolib.util.GeckoLibUtil
 
 /**
  * Holds the node graph of a logistics controller. The graph is ticked on the server by [ControllerTicker].
  */
 class ControllerBlockEntity(pos: BlockPos, state: BlockState) :
-    BlockEntity(ModBlockEntities.CONTROLLER.get(), pos, state), Nameable {
+    BlockEntity(ModBlockEntities.CONTROLLER.get(), pos, state), Nameable, GeoBlockEntity {
 
     var graph: Graph = Graph(this)
         private set
@@ -201,6 +209,59 @@ class ControllerBlockEntity(pos: BlockPos, state: BlockState) :
         val tag = saveCustomOnly(registries)
         addEntityType(tag, type)
         components.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(tag))
+    }
+
+    private val geoCache = GeckoLibUtil.createInstanceCache(this)
+
+    /**
+     * Client: the game time this block was placed by the player, the controller unfolds then (see the "deploy"
+     * animation). A controller that is loaded with its chunk stands there unfolded.
+     */
+    var placedAt = -1L
+
+    override fun getAnimatableInstanceCache(): AnimatableInstanceCache = geoCache
+
+    private var topChecked = false
+
+    /**
+     * Server, on the first tick: a controller placed before the controller was two blocks tall gets its top, when
+     * there is nothing above it (it works and draws without it as well).
+     */
+    fun ensureTop() {
+        if (topChecked) return
+        topChecked = true
+        val level = level ?: return
+        val above = worldPosition.above()
+        if (!level.getBlockState(above).isAir || above.y >= level.maxBuildHeight) return
+        val top = blockState.setValue(org.cloudea.wirelesslogistics.block.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER)
+        level.setBlock(above, top, net.minecraft.world.level.block.Block.UPDATE_ALL)
+    }
+
+    /** Client: whether the top half stands on this controller (the model draws its top only then) **/
+    val hasTop: Boolean get() {
+        val above = level?.getBlockState(worldPosition.above()) ?: return false
+        return above.`is`(blockState.block) && above.getValue(org.cloudea.wirelesslogistics.block.HALF) == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER
+    }
+
+    /** Client: whether the model works, redstone has not switched the controller off and its graph is not paused **/
+    val running: Boolean get() = blockState.getValue(org.cloudea.wirelesslogistics.block.ENABLED) && !graph.paused
+
+    override fun registerControllers(controllers: AnimatableManager.ControllerRegistrar) {
+        controllers.add(AnimationController(this, "deploy", 0) { state: AnimationState<ControllerBlockEntity> ->
+            val time = level?.gameTime ?: return@AnimationController PlayState.STOP
+            if (placedAt < 0 || time - placedAt > DEPLOY_TICKS) PlayState.STOP else state.setAndContinue(DEPLOY)
+        })
+        // the antenna turns while the graph runs, stands still when redstone or a pause stops it
+        controllers.add(AnimationController(this, "work", 10) { state: AnimationState<ControllerBlockEntity> ->
+            if (running) state.setAndContinue(WORKING) else PlayState.STOP
+        })
+    }
+
+    private companion object {
+        val DEPLOY: RawAnimation = RawAnimation.begin().thenPlay("deploy")
+        val WORKING: RawAnimation = RawAnimation.begin().thenLoop("working")
+        /** The deploy animation is 2 seconds long **/
+        const val DEPLOY_TICKS = 45
     }
 
     /** The name is the block's, in the player's language; what the graph holds shows in the item's tooltip **/

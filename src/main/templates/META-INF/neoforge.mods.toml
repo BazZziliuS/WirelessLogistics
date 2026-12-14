@@ -40,6 +40,13 @@ description='''${mod_description}'''
     versionRange="[10.7,)"
     ordering="NONE"
     side="BOTH"
+# The animated model of the logistics controller
+[[dependencies.${mod_id}]]
+    modId="geckolib"
+    type="required"
+    versionRange="[4.9,)"
+    ordering="NONE"
+    side="BOTH"
 # Energy core nodes (OP)
 [[dependencies.${mod_id}]]
     modId="draconicevolution"

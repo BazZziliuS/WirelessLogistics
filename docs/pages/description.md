@@ -11,9 +11,10 @@
 Instead of pipes and cables there is one block: the **Logistics Controller**. Inside it you build a graph of
 nodes, like *"every 20 ticks, take iron out of this chest, pass it through a filter and put it into that
 furnace"*. The graph runs on the server, keeps working while nobody is around, and stays with the controller
-when you break it.
+when you break it. The controller is a Mekanism-style rack two blocks tall: it unfolds when placed, its screen,
+drive lights and edge strips glow in the dark, and its emitter turns while the graph runs.
 
-![The Logistics Controller](https://raw.githubusercontent.com/BazZziliuS/WirelessLogistics/main/docs/images/controller.png)
+![The Logistics Controller: a rack two blocks tall with drive bays, a screen and a wireless emitter](https://raw.githubusercontent.com/BazZziliuS/WirelessLogistics/main/docs/images/controller.png)
 
 ## Features
 
@@ -58,7 +59,7 @@ All of them are optional: each one turns itself on when its mod is installed.
 
 ## Quick start
 
-1. Craft and place a **Logistics Controller**, then **right click** it.
+1. Craft and place a **Logistics Controller** (it is two blocks tall), then **right click** it.
 2. Press **Space** on the canvas (or drag from the palette) and add *Tick*, two *Block Link*, *Extract* and *Insert*.
 3. In each *Block Link* press **Select** and click a chest in the world.
 4. Link Tick → Extract → Insert, and link each block to the *block in* pin of its node.
@@ -70,18 +71,10 @@ Press **G** while looking at the controller (with GuideME installed) or the 📖
 
 - Minecraft **1.21.1** with **NeoForge 21.1**
 - [Kotlin for Forge](https://modrinth.com/mod/kotlin-for-forge)
+- [GeckoLib](https://modrinth.com/mod/geckolib)
 - Needed on **both the client and the server**
 
 ## Links
 
 - Source code and issues: [GitHub](https://github.com/BazZziliuS/WirelessLogistics)
 - License: MIT
-
----
-
-### 🇷🇺 Коротко по-русски
-
-Логистика без труб: один блок, **Логистический контроллер**, и граф узлов внутри него. Узлы двигают предметы,
-жидкости, энергию и химикаты Mekanism, фильтруют (по названию, ID, тегу или NBT), считают, реагируют на
-редстоун и работают с AE2, Refined Storage, Create, Draconic Evolution и CC: Tweaked. Интерфейс и встроенное руководство переведены на
-русский.

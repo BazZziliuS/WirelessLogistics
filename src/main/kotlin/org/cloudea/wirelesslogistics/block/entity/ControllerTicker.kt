@@ -17,6 +17,7 @@ object ControllerTicker : BlockEntityTicker<ControllerBlockEntity> {
         if (level.isClientSide) return
         val graph = tile.graph
         val heads = graph.heads
+        tile.ensureTop()
         tile.refreshSignal()
         // spread over the second, not every controller in the same tick
         if ((level.gameTime + pos.asLong()) % 20L == 0L) tile.sendStatus()

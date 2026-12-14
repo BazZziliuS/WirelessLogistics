@@ -14,6 +14,7 @@ item_ids:
 
 The controller runs a node graph. **Right click** it to open the editor.
 
+* The controller is a rack two blocks tall: it needs a free block above it.
 * The graph runs on the server, also while nobody looks at it, as long as the chunk is loaded.
 * Linked blocks must be loaded and within the controller's range (see below). Chunks are never loaded for you.
 * Breaking the controller keeps its graph on the item: place it again and it continues where it stopped.

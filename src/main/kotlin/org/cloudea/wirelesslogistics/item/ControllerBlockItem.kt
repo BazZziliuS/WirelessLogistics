@@ -10,12 +10,30 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Block
+import software.bernie.geckolib.animatable.GeoItem
+import software.bernie.geckolib.animatable.client.GeoRenderProvider
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache
+import software.bernie.geckolib.animation.AnimatableManager
+import software.bernie.geckolib.util.GeckoLibUtil
+import java.util.function.Consumer
 
 /**
  * The logistics controller as an item, 64 to a stack. Keeps the graph of a broken block (see the loot table): such
  * an item stacks only with the same graph, and its tooltip tells what the graph holds.
  */
-class ControllerBlockItem(block: Block) : BlockItem(block, Properties().fireResistant()) {
+class ControllerBlockItem(block: Block) : BlockItem(block, Properties().fireResistant()), GeoItem {
+
+    private val geoCache = GeckoLibUtil.createInstanceCache(this)
+
+    override fun getAnimatableInstanceCache(): AnimatableInstanceCache = geoCache
+
+    /** The item stands still: the animations are the block's **/
+    override fun registerControllers(controllers: AnimatableManager.ControllerRegistrar) {}
+
+    /** Only called on the client, the renderer is a client class **/
+    override fun createGeoRenderer(consumer: Consumer<GeoRenderProvider>) {
+        consumer.accept(org.cloudea.wirelesslogistics.client.renderer.ControllerItemRenderer)
+    }
 
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {
         super.appendHoverText(stack, context, tooltip, flag)
