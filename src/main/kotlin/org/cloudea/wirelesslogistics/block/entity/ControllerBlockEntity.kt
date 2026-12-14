@@ -104,6 +104,36 @@ class ControllerBlockEntity(pos: BlockPos, state: BlockState) :
         for (queue in computers.values) queue(arrayOf(*arguments))
     }
 
+    /**
+     * Server side, once a second: the problems of the nodes and what the graph did, to the players that have its
+     * editor open. Activity is only recorded while somebody looks.
+     */
+    fun sendStatus() {
+        val level = level as? net.minecraft.server.level.ServerLevel ?: return
+        val sessions = org.cloudea.wirelesslogistics.network.EditorSessions
+        val at = net.minecraft.core.GlobalPos.of(level.dimension(), worldPosition)
+        if (!sessions.isWatched(at)) {
+            graph.activity = null
+            return
+        }
+        val viewers = sessions.viewers(level.server, at)
+        if (viewers.isEmpty()) return
+        val activity = graph.activity ?: org.cloudea.wirelesslogistics.graph.status.GraphActivity().also { graph.activity = it }
+        val problems = org.cloudea.wirelesslogistics.graph.status.GraphProblems.of(graph)
+            .flatMap { (node, list) -> list.flatMap { listOf(node, it.ordinal) } }.toIntArray()
+        fun pairs(map: it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap) =
+            IntArray(map.size * 2).also { out -> var i = 0; for (e in map.int2IntEntrySet()) { out[i++] = e.intKey; out[i++] = e.intValue } }
+        val moved = LongArray(activity.moved.size * 2).also { out ->
+            var i = 0
+            for (e in activity.moved.int2LongEntrySet()) { out[i++] = e.intKey.toLong(); out[i++] = e.longValue }
+        }
+        val packet = org.cloudea.wirelesslogistics.network.packet.GraphStatusPacket(
+            level.dimension(), worldPosition, active, graph.throttled, problems, pairs(activity.links), pairs(activity.events), moved
+        )
+        activity.clear()
+        viewers.forEach { PacketDistributor.sendToPlayer(it, packet) }
+    }
+
     /** Server side: the graph changed without an editor (a computer set a value), show it in open editors **/
     fun syncToEditors() {
         val level = level as? net.minecraft.server.level.ServerLevel ?: return

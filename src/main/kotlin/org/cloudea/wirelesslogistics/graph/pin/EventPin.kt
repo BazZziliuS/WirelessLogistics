@@ -39,9 +39,11 @@ class EventPin<T : GraphEvent>(
     fun callEvent(event: Any) {
         if (!javaType.isInstance(event) || links.isEmpty()) return
         val graph = parent.graph
-        for (pinId in links.values) {
+        val activity = graph.activity
+        for ((linkId, pinId) in links) {
             val target = graph.findByInputId(pinId) as? EventPin<*> ?: continue
             if (!graph.enterEvent()) return
+            activity?.link(linkId, target.parent.id)
             try {
                 target.receiveEvent(event)
             } finally {

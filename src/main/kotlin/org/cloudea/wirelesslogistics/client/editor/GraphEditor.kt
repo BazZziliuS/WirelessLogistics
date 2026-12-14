@@ -79,6 +79,13 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
     var lastSync = 0L
         private set
 
+    /** Comment frames behind the nodes **/
+    internal val frames = FrameLayer(this) { graph }
+    private var frameEdited = false
+
+    /** Problems and activity, sent by the server once a second while the editor is open **/
+    val status = GraphStatusView()
+
     /** Tasks that need the node editor context of this screen, run at the start of the next frame (used by tests) **/
     internal val frameTasks: Queue<() -> Unit> = ConcurrentLinkedQueue()
 
@@ -102,7 +109,10 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         canvasWidth = ImGui.getContentRegionAvailX()
         canvasHeight = ImGui.getContentRegionAvailY()
 
-        NodeRenderer.context.selectedNodes = selectedNodes.toHashSet()
+        NodeRenderer.context.selectedNodes = selectedNodes.toHashSet().also {
+            if (System.currentTimeMillis() < flashUntil) it += flashNode
+        }
+        NodeRenderer.context.status = status
         Theme.pushNodeColors()
         // Everything inside the editor follows the zoom: imnodes sizes, the font, widget sizes and paddings
         Gui.applyNodeStyle(zoom)
@@ -131,20 +141,31 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             }
         }
         snapDraggedNodes()
+        NodeRenderer.context.pinCenters.clear()
+        frames.render()
+        linkThickness = ImNodes.getStyle().linkThickness
         graph.iterate(NodeRenderer::render)
         graph.iterateLinks { linkId, input, output ->
             // a link has the color of the value flowing through it
             val color = NodeStyle.pinColor(output)
-            ImNodes.pushColorStyle(ImNodesColorStyle.Link, Theme.rgba(Theme.mix(color, Theme.CANVAS, 0.25f)))
+            // a link that carried events in the last second pulses brighter and thicker
+            val glow = status.glow(linkId, output.parent.id, input.parent.id)
+            val idle = Theme.mix(color, Theme.CANVAS, 0.25f)
+            ImNodes.pushColorStyle(ImNodesColorStyle.Link, Theme.rgba(if (glow > 0f) Theme.mix(color, 0xFFFFFF, 0.45f * glow) else idle))
             ImNodes.pushColorStyle(ImNodesColorStyle.LinkHovered, Theme.rgba(color))
+            if (glow > 0f) ImNodes.pushStyleVar(imgui.extension.imnodes.flag.ImNodesStyleVar.LinkThickness, linkThickness * (1f + glow))
             ImNodes.link(linkId, input.id, output.id)
+            if (glow > 0f) ImNodes.popStyleVar()
             ImNodes.popColorStyle()
             ImNodes.popColorStyle()
         }
+        drawFlow()
         if (showMiniMap && graph.nodes.isNotEmpty()) ImNodes.miniMap(0.18f, ImNodesMiniMapLocation.BottomRight)
         val editorHovered = ImNodes.isEditorHovered()
         ImGui.popStyleVar()
         ImNodes.endNodeEditor()
+        // every node was drawn: imnodes knows it next frame, the frames take the panning from it
+        frames.anchorNode = graph.nodes.firstOrNull()?.id ?: -1
         trackNodeDrag()
         toArrange?.let { nodes -> if (--arrangeAfter <= 0) { toArrange = null; arrange(nodes) } }
         Gui.contentZoom = 1f
@@ -433,6 +454,72 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         pushUpdate()
     }
 
+    /** A comment frame around the selected nodes, or in the middle of the canvas **/
+    fun createFrame(): org.cloudea.wirelesslogistics.graph.GraphFrame? {
+        val frame = frames.create(selectedNodes.toList(), EditorLang.text("frame.default"))
+        if (frame == null) {
+            showMessage(EditorLang.text("frame.limit", org.cloudea.wirelesslogistics.graph.GraphFrame.MAX_FRAMES), error = true)
+            return null
+        }
+        pushUpdate()
+        return frame
+    }
+
+    /**
+     * Dots running along the links that carried events in the last second, from the output to the input: the
+     * graph is seen working. imnodes draws a link as a bezier curve with its control points a quarter of the
+     * link's length beside its ends, the dots follow the same curve.
+     */
+    private fun drawFlow() {
+        val centers = NodeRenderer.context.pinCenters
+        if (centers.isEmpty()) return
+        val draw = ImGui.getWindowDrawList()
+        val time = (System.currentTimeMillis() % 100_000L) / 1000f
+        val radius = linkThickness * 1.3f + 1.5f
+        graph.iterateLinks { linkId, input, output ->
+            val events = status.flow(linkId, output.parent.id, input.parent.id)
+            if (events <= 0) return@iterateLinks
+            if (!centers.containsKey(output.id) || !centers.containsKey(input.id)) return@iterateLinks
+            val from = centers.get(output.id)
+            val to = centers.get(input.id)
+            val x1 = Float.fromBits((from ushr 32).toInt())
+            val y1 = Float.fromBits(from.toInt())
+            val x4 = Float.fromBits((to ushr 32).toInt())
+            val y4 = Float.fromBits(to.toInt())
+            val offset = 0.25f * kotlin.math.hypot(x4 - x1, y4 - y1)
+            val x2 = x1 + offset
+            val x3 = x4 - offset
+            val color = Theme.rgba(Theme.mix(NodeStyle.pinColor(output), 0xFFFFFF, 0.5f))
+            // more events, more dots; at least one a link
+            val dots = events.coerceIn(1, 4)
+            for (k in 0 until dots) {
+                val t = (time * FLOW_SPEED + k.toFloat() / dots) % 1f
+                val u = 1f - t
+                val x = u * u * u * x1 + 3 * u * u * t * x2 + 3 * u * t * t * x3 + t * t * t * x4
+                val y = u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y4 + t * t * t * y4
+                draw.addCircleFilled(x, y, radius, color)
+            }
+        }
+    }
+
+    private var linkThickness = 3f
+    private var problemIndex = -1
+
+    /** Selects the next node with a problem and moves the view to it **/
+    fun focusNextProblem() {
+        val nodes = status.problemNodes.filter { graph.findByNodeId(it) != null }
+        if (nodes.isEmpty()) return
+        problemIndex = (problemIndex + 1) % nodes.size
+        val id = nodes[problemIndex]
+        ImNodes.editorMoveToNode(id)
+        // imgui-java's imnodes cannot select a node: it is outlined for a moment instead
+        flashNode = id
+        flashUntil = System.currentTimeMillis() + 1500
+    }
+
+    private var flashNode = -1
+    private var flashUntil = 0L
+
     fun focusSelection() {
         val target = selectedNodes.firstOrNull() ?: graph.nodes.firstOrNull()?.id ?: return
         ImNodes.editorMoveToNode(target)
@@ -467,6 +554,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             val y = ImNodes.getNodeScreenSpacePosY(node.id)
             ImNodes.setNodeScreenSpacePos(node.id, anchorX + (x - anchorX) * ratio, anchorY + (y - anchorY) * ratio)
         }
+        frames.zoomed(anchorX, anchorY, ratio, Gui.scale * target)
         zoom = target
     }
 
@@ -513,6 +601,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         val ctrl = ImGui.getIO().keyCtrl
         if (ctrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_C)) copySelection()
         if (ctrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_V)) paste()
+        if (ctrl && ImGui.isKeyPressed(GLFW.GLFW_KEY_G, false)) createFrame()
         val shift = ImGui.getIO().keyShift
         if (ctrl && !shift && ImGui.isKeyPressed(GLFW.GLFW_KEY_Z)) undo()
         if (ctrl && (ImGui.isKeyPressed(GLFW.GLFW_KEY_Y) || (shift && ImGui.isKeyPressed(GLFW.GLFW_KEY_Z)))) redo()
@@ -545,6 +634,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
                     ImGui.getStateStorage().setInt(ImGui.getID(CONTEXT_TARGET), link)
                     ImGui.openPopup(LINK_MENU)
                 }
+                frames.hovered -> Unit
                 editorHovered -> {
                     droppedFrom = null
                     openAddMenu()
@@ -579,6 +669,18 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
                 pushUpdate()
             }
             ImGui.endPopup()
+        }
+        if (frames.menuRequested) {
+            frames.menuRequested = false
+            ImGui.openPopup(FRAME_MENU)
+        }
+        if (ImGui.beginPopup(FRAME_MENU)) {
+            if (frames.drawMenu()) frameEdited = true
+            ImGui.endPopup()
+        } else if (frameEdited) {
+            // a title typed letter by letter is one change
+            frameEdited = false
+            pushUpdate()
         }
         if (ImGui.beginPopup(ADD_MENU)) {
             drawAddMenu()
@@ -682,6 +784,9 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
     private companion object {
         const val ZOOM_STEP = 1.1f
 
+        /** Trips along a link per second of the flow dots **/
+        const val FLOW_SPEED = 0.8f
+
         /** How many changes can be undone **/
         const val HISTORY_SIZE = 100
 
@@ -689,6 +794,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         const val ADD_MENU = "node_editor_context"
         const val NODE_MENU = "node_context"
         const val LINK_MENU = "link_context"
+        const val FRAME_MENU = "frame_context"
         const val CONTEXT_TARGET = "context_target"
     }
 }

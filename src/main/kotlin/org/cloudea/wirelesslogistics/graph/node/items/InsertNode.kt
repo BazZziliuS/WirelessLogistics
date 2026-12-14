@@ -48,10 +48,12 @@ class InsertNode : Node("Insert") {
     private fun onEvent(actionEvent: TickEvent) {
         val rate = ItemsPerTick(1)!!
         val limit = Limit(0)!!
+        var moved = 0
         OutputBlock.links<CapabilityPin>().forEach { target ->
             val budget = if (limit > 0) limit - Transfers.countItems(target) else Int.MAX_VALUE
-            if (budget > 0) Inventory.extractTo(target.insertTarget, rate, budget)
+            if (budget > 0) moved += Inventory.extractTo(target.insertTarget, rate, budget)
         }
+        graph.activity?.moved(id, moved)
         actionEvent.sender = PassEvent
         PassEvent.callEvent(actionEvent)
     }

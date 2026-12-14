@@ -25,9 +25,11 @@ class ExtractPowerNode : Node("Extract Power") {
         Input.links<CapabilityPin>().forEach {
             it.extractTo(Output as IEnergyStorage, EnergyPerTick(1000)!!)
         }
+        var moved = 0
         Output.links<CapabilityPin>().forEach {
-            Output.extractTo(it as IEnergyStorage, EnergyPerTick(1000)!!)
+            moved += Output.extractTo(it as IEnergyStorage, EnergyPerTick(1000)!!)
         }
+        graph.activity?.moved(id, moved)
         actionEvent.sender = PassEvent
         PassEvent.callEvent(actionEvent)
     }

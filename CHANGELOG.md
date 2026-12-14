@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.4.0] - 2026-12-14
+
+### Added
+
+- Problems in the editor: nodes with an error are outlined in red, with a warning in orange, and a "!" says what
+  is wrong (no block, block gone, too far, not loaded, protected, disabled node, never runs). The status bar counts
+  them and goes to the next one on a click.
+- Live activity: links that carried something in the last second glow and dots run along them; nodes show how
+  much they move a second. Only recorded while somebody has the editor open, so idle controllers cost nothing.
+- Frames: Ctrl+G puts nodes in a coloured, titled frame that moves them along, can be resized, renamed,
+  recoloured and deleted. Frames are saved with the graph.
+
+### Changed
+
+- The editor no longer pauses a single player world, so the graph keeps running while you look at it.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

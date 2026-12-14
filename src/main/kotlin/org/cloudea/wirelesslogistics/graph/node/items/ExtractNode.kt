@@ -31,19 +31,21 @@ class ExtractNode : Node("Extract") {
         // only into an empty buffer: what the insert node could not deliver (the target is full or refuses the
         // item, like a furnace's fuel slot) stays in the source instead of piling up in the buffer
         val buffers = Inventory.links<StorePin>().filter { it.holdsNoItems() }
+        var moved = 0
         if (!Filter.isLinked())
             buffers.forEach { inv ->
                 InputBlock.links<CapabilityPin>().forEach {
-                    it.extractTo(inv.intake(), ItemsPerTick(1)!!)
+                    moved += it.extractTo(inv.intake(), ItemsPerTick(1)!!)
                 }
             }
         else {
             buffers.forEach { inv ->
                 InputBlock.links<CapabilityPin>().forEach {
-                    it.extractToFiltered(Filter, inv.intake(), ItemsPerTick(1)!!)
+                    moved += it.extractToFiltered(Filter, inv.intake(), ItemsPerTick(1)!!)
                 }
             }
         }
+        graph.activity?.moved(id, moved)
         actionEvent.sender = PassEvent
         PassEvent.callEvent(actionEvent)
     }

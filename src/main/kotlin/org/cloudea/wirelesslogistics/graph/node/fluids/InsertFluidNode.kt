@@ -25,10 +25,12 @@ class InsertFluidNode : Node("Insert Fluid") {
     private fun onEvent(event: TickEvent) {
         val rate = Rate(1000)!!
         val limit = Limit(0)!!
+        var moved = 0
         OutputBlock.links<CapabilityPin>().forEach { target ->
             val amount = if (limit > 0) minOf(rate, limit - Transfers.countFluid(target)) else rate
-            if (amount > 0) Tank.extractFluidTo(target, amount)
+            if (amount > 0) moved += Tank.extractFluidTo(target, amount)
         }
+        graph.activity?.moved(id, moved)
         event.sender = PassEvent
         PassEvent.callEvent(event)
     }

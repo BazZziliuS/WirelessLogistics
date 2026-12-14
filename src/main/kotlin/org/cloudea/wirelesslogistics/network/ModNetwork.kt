@@ -12,7 +12,7 @@ import org.cloudea.wirelesslogistics.network.packet.MeContentsPacket
 import org.cloudea.wirelesslogistics.network.packet.MeContentsRequestPacket
 
 object ModNetwork {
-    private const val PROTOCOL_VERSION = "3"
+    private const val PROTOCOL_VERSION = "4"
 
     fun register(event: RegisterPayloadHandlersEvent) {
         val registrar = event.registrar(PROTOCOL_VERSION)
@@ -27,6 +27,9 @@ object ModNetwork {
         registrar.playToServer(MeContentsRequestPacket.TYPE, MeContentsRequestPacket.STREAM_CODEC, ServerPayloadHandler::handleMeContentsRequest)
         registrar.playToClient(MeContentsPacket.TYPE, MeContentsPacket.STREAM_CODEC) { packet, context ->
             ClientPayloadHandler.handleMeContents(packet, context)
+        }
+        registrar.playToClient(org.cloudea.wirelesslogistics.network.packet.GraphStatusPacket.TYPE, org.cloudea.wirelesslogistics.network.packet.GraphStatusPacket.STREAM_CODEC) { packet, context ->
+            ClientPayloadHandler.handleGraphStatus(packet, context)
         }
         registrar.playToClient(EditorMessagePacket.TYPE, EditorMessagePacket.STREAM_CODEC) { packet, context ->
             ClientPayloadHandler.handleEditorMessage(packet, context)

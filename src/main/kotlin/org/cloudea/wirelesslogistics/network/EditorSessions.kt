@@ -12,13 +12,27 @@ import java.util.UUID
 object EditorSessions {
     private val open = HashMap<UUID, GlobalPos>()
 
+    // how many editors each controller has open: every controller asks once a second (see
+    // ControllerBlockEntity.sendStatus), with thousands of controllers that has to be a single lookup
+    private val watched = HashMap<GlobalPos, Int>()
+
+    private fun recount() {
+        watched.clear()
+        for (pos in open.values) watched.merge(pos, 1, Int::plus)
+    }
+
     fun opened(player: ServerPlayer, pos: GlobalPos) {
         open[player.uuid] = pos
+        recount()
     }
 
     fun closed(player: ServerPlayer, pos: GlobalPos) {
         open.remove(player.uuid, pos)
+        recount()
     }
+
+    /** True when somebody has the editor of [pos] open **/
+    fun isWatched(pos: GlobalPos): Boolean = watched.isNotEmpty() && pos in watched
 
     /** Players with the editor of [pos] open, without [except] **/
     fun viewers(player: ServerPlayer, pos: GlobalPos): List<ServerPlayer> {
@@ -33,5 +47,6 @@ object EditorSessions {
 
     fun onLogout(event: PlayerEvent.PlayerLoggedOutEvent) {
         open.remove(event.entity.uuid)
+        recount()
     }
 }

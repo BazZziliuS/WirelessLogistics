@@ -36,6 +36,13 @@ class Graph(internal val tile: ControllerBlockEntity) : Serial {
     internal val links: Map<Int, Pair<Int, Int>> get() = linkMap
     private var meta: String? = null
 
+    /** Records what the graph does while an editor is open, see [org.cloudea.wirelesslogistics.graph.status.GraphActivity] **/
+    @Transient
+    var activity: org.cloudea.wirelesslogistics.graph.status.GraphActivity? = null
+
+    /** Comment frames of the editor, see [GraphFrame] **/
+    val frames: MutableList<GraphFrame> = ArrayList()
+
     /** How a redstone signal into the controller block affects the whole graph, see [RedstoneMode] **/
     var redstoneMode = RedstoneMode.DISABLES
 
@@ -199,6 +206,7 @@ class Graph(internal val tile: ControllerBlockEntity) : Serial {
             links.putInt("output_${i}", value.second)
         }
         put("links", links)
+        if (frames.isNotEmpty()) put("frames", net.minecraft.nbt.ListTag().apply { frames.forEach { add(it.save()) } })
     }
 
 
@@ -227,6 +235,9 @@ class Graph(internal val tile: ControllerBlockEntity) : Serial {
             // single-link inputs (they look "already linked") and drop the link from this map.
             linkMap[linkId] = input.id to output.id
         }
+        frames.clear()
+        val savedFrames = getList("frames", net.minecraft.nbt.Tag.TAG_COMPOUND.toInt())
+        for (i in 0 until minOf(savedFrames.size, GraphFrame.MAX_FRAMES)) frames += GraphFrame.load(savedFrames.getCompound(i))
 
     }
 

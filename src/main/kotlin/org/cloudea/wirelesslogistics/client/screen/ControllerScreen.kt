@@ -37,6 +37,9 @@ class ControllerScreen(val tile: ControllerBlockEntity) : Screen(Component.liter
         minecraft?.mouseHandler?.releaseMouse()
     }
 
+    // the world keeps running in single player while the editor is open: the graph works and its activity shows
+    override fun isPauseScreen(): Boolean = false
+
     // imgui is drawn on top of the whole frame in renderImGui (after toasts and overlays), not here
     override fun render(graphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = Unit
 

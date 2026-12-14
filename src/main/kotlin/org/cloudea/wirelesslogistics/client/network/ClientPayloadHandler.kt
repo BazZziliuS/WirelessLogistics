@@ -22,6 +22,14 @@ object ClientPayloadHandler {
         debug { "Graph update from the server: $packet" }
     }
 
+    /** Problems and activity of the graph whose editor is open **/
+    fun handleGraphStatus(packet: org.cloudea.wirelesslogistics.network.packet.GraphStatusPacket, context: IPayloadContext) {
+        val screen = Minecraft.getInstance().screen as? ControllerScreen ?: return
+        val level = Minecraft.getInstance().level ?: return
+        if (level.dimension() != packet.dimension || screen.tile.blockPos != packet.pos) return
+        screen.editor.status.receive(packet)
+    }
+
     /** What an ME node's network holds, for the item search **/
     fun handleMeContents(packet: org.cloudea.wirelesslogistics.network.packet.MeContentsPacket, context: IPayloadContext) {
         org.cloudea.wirelesslogistics.client.editor.ItemPicker.receive(packet)

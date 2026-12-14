@@ -6,6 +6,7 @@ import imgui.extension.imnodes.ImNodes
 import imgui.extension.imnodes.flag.ImNodesColorStyle
 import imgui.type.ImInt
 import imgui.type.ImString
+import org.cloudea.wirelesslogistics.client.imgui.Icons
 import org.cloudea.wirelesslogistics.client.imgui.Theme
 import org.cloudea.wirelesslogistics.client.imgui.dp
 import org.cloudea.wirelesslogistics.graph.Type
@@ -22,6 +23,17 @@ class NodeRenderContext {
     /** Nodes that are selected in the editor this frame, drawn with an accent outline **/
     internal var selectedNodes: Set<Int> = emptySet()
 
+    /** Problems and activity of the graph, see [GraphStatusView] **/
+    internal var status: GraphStatusView? = null
+
+    /** Screen centre of every pin drawn this frame, packed x and y: the flow along the links starts there **/
+    internal val pinCenters = it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap()
+
+    private fun remember(pin: Pin, x: Float) {
+        val y = (ImGui.getItemRectMinY() + ImGui.getItemRectMaxY()) / 2f
+        pinCenters.put(pin.id, (x.toRawBits().toLong() shl 32) or (y.toRawBits().toLong() and 0xFFFFFFFFL))
+    }
+
     private var pushedColors = 0
 
     /** True while a node is drawn, widgets may make it wider then **/
@@ -33,7 +45,11 @@ class NodeRenderContext {
         pushColor(ImNodesColorStyle.TitleBar, Theme.mix(accent, Theme.PANEL, 0.62f))
         pushColor(ImNodesColorStyle.TitleBarHovered, Theme.mix(accent, Theme.PANEL, 0.52f))
         pushColor(ImNodesColorStyle.TitleBarSelected, Theme.mix(accent, Theme.PANEL, 0.45f))
-        if (node.id in selectedNodes) pushColor(ImNodesColorStyle.NodeOutline, Theme.ACCENT)
+        val problems = status?.problems?.get(node.id)
+        when {
+            node.id in selectedNodes -> pushColor(ImNodesColorStyle.NodeOutline, Theme.ACCENT)
+            problems != null -> pushColor(ImNodesColorStyle.NodeOutline, if (problems.any { it.error }) Theme.ERROR else Theme.WARNING)
+        }
 
         ImNodes.beginNode(node.id)
         insideNode = true
@@ -86,6 +102,7 @@ class NodeRenderContext {
             ImNodes.beginInputAttribute(pin.id, NodeStyle.pinShape(pin))
             renderPin(pin)
             ImNodes.endInputAttribute()
+            remember(pin, ImNodes.getNodeScreenSpacePosX(node.id))
             ImNodes.popColorStyle()
         }
         ImGui.endGroup()
@@ -95,12 +112,60 @@ class NodeRenderContext {
             ImNodes.beginOutputAttribute(pin.id, NodeStyle.pinShape(pin))
             renderPin(pin)
             ImNodes.endOutputAttribute()
+            remember(pin, ImNodes.getNodeScreenSpacePosX(node.id) + ImNodes.getNodeDimensionsX(node.id))
             ImNodes.popColorStyle()
         }
+        drawBadges(node)
         ImNodes.endNode()
         insideNode = false
         repeat(pushedColors) { ImNodes.popColorStyle() }
         pushedColors = 0
+    }
+
+    /**
+     * Drawn over the node, outside its layout so nothing moves when they come and go: a warning sign on the top
+     * right corner for problems, what the node moved last second above it.
+     */
+    private fun drawBadges(node: Node) {
+        val status = status ?: return
+        val problems = status.problems[node.id]
+        val moved = status.moved(node.id)
+        if (problems == null && moved == 0L) return
+        val draw = ImGui.getWindowDrawList()
+        val left = ImNodes.getNodeScreenSpacePosX(node.id)
+        val top = ImNodes.getNodeScreenSpacePosY(node.id)
+        val right = left + ImNodes.getNodeDimensionsX(node.id)
+        if (problems != null) {
+            val error = problems.any { it.error }
+            val radius = ImGui.getFontSize() * 0.62f
+            val cx = right - radius * 0.4f
+            val cy = top - radius * 0.4f
+            draw.addCircleFilled(cx, cy, radius, Theme.rgba(if (error) Theme.ERROR else Theme.WARNING))
+            ImGui.calcTextSize(bufferVec, "!")
+            draw.addText(cx - bufferVec.x / 2f, cy - bufferVec.y / 2f, Theme.rgba(0x1E1F22), "!")
+            if (ImGui.isMouseHoveringRect(cx - radius, cy - radius, cx + radius, cy + radius)) {
+                ImGui.setTooltip(problems.joinToString("\n") { "${if (it.error) Icons.WARNING else Icons.INFO}  ${EditorLang.text("problem.${it.key}")}" })
+            }
+        }
+        if (moved > 0L) {
+            val unit = when {
+                node.name.contains("Fluid") -> " mB"
+                node.name.contains("Power") -> " FE"
+                else -> ""
+            }
+            val text = "${Icons.EXCHANGE} ${compact(moved)}$unit/s"
+            ImGui.calcTextSize(bufferVec, text)
+            val pad = ImGui.getFontSize() * 0.3f
+            val y = top - bufferVec.y - pad * 2.5f
+            draw.addRectFilled(left, y, left + bufferVec.x + pad * 2, y + bufferVec.y + pad, Theme.rgba(Theme.mix(Theme.SUCCESS, Theme.CANVAS, 0.55f)), pad)
+            draw.addText(left + pad, y + pad / 2f, Theme.rgba(Theme.TEXT), text)
+        }
+    }
+
+    private fun compact(value: Long): String = when {
+        value >= 1_000_000 -> "%.1fM".format(java.util.Locale.ROOT, value / 1_000_000.0)
+        value >= 10_000 -> "%.1fk".format(java.util.Locale.ROOT, value / 1000.0)
+        else -> value.toString()
     }
 
     private fun pushColor(index: Int, rgb: Int) {

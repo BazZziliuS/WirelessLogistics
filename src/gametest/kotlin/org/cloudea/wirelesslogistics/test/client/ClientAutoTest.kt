@@ -254,6 +254,15 @@ object ClientAutoTest {
             screenshot("03_graph")
         }
 
+        // 3b. The server reports what keeps nodes from working: the block links point nowhere yet
+        step(30) {
+            val problems = screen!!.editor.status.problems
+            log("problems: $problems")
+            check(problems[blockNode.id] != null, "the block link without a block has a problem (${problems[blockNode.id]})")
+            check(problems.keys.none { tile.graph.findByNodeId(it) is TickNode }, "the tick node has no problem")
+            screenshot("03b_problems")
+        }
+
         // 4. Clicking a node selects it, the side panel shows it, Delete removes it
         step(5) {
             inFrame {
@@ -398,6 +407,82 @@ object ClientAutoTest {
         step(10) { mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(chestPos)) }
         step(5) { ClientHooks.openControllerScreen(tile) }
         step(20) { check(screen != null, "the editor opens again") }
+
+        // 8z. Live activity: items in the source chest flow, the extract node shows what it moved, links glow
+        lateinit var extractNode: ExtractNode
+        step(5) {
+            extractNode = tile.graph.nodes.filterIsInstance<ExtractNode>().first()
+            onServer { level ->
+                val chest = level.getBlockEntity(sourceChest()) as net.minecraft.world.level.block.entity.ChestBlockEntity
+                chest.setItem(0, net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 64))
+            }
+        }
+        // the status comes once a second and the first one after opening is empty
+        awaitUntil("the status shows activity", 300) {
+            val insertNode = tile.graph.nodes.filterIsInstance<InsertNode>().first()
+            screen!!.editor.status.moved(insertNode.id) > 0
+        }
+        step(0) {
+            val status = screen!!.editor.status
+            // the extract node fills the buffer only when it is empty, the insert node empties it one item a second
+            val insertNode = tile.graph.nodes.filterIsInstance<InsertNode>().first()
+            check(status.moved(insertNode.id) > 0, "the insert node shows what it moved (${status.moved(insertNode.id)})")
+            check(tile.graph.links.keys.any { status.glow(it) > 0f }, "links that carried events glow")
+            check(status.errors == 0, "a working graph has no errors (${status.problems})")
+            screenshot("09_activity")
+        }
+
+        // 8y. A comment frame around the graph: drawn behind the nodes, its title moves it with the nodes inside
+        lateinit var frame: org.cloudea.wirelesslogistics.graph.GraphFrame
+        var frameX = 0f
+        var nodeX = 0f
+        var frameFromX = 0f
+        var frameFromY = 0f
+        // room above the nodes for the title of the frame
+        step(5) { inFrame {
+            for (node in tile.graph.nodes) ImNodes.setNodeScreenSpacePos(node.id, ImNodes.getNodeScreenSpacePosX(node.id), ImNodes.getNodeScreenSpacePosY(node.id) + 80f)
+        } }
+        step(5) { inFrame {
+            frame = screen!!.editor.frames.create(tile.graph.nodes.map { it.id }, "Autotest frame")!!
+            screen!!.editor.pushUpdate()
+        } }
+        step(20) {
+            val onServer = onServer { level -> (level.getBlockEntity(controllerPos) as ControllerBlockEntity).graph.frames.map { it.title } }.get()
+            check(onServer == listOf("Autotest frame"), "the server keeps the frame ($onServer)")
+            screenshot("18_frame")
+            inFrame {
+                frameX = frame.x
+                nodeX = ImNodes.getNodeScreenSpacePosX(extractNode.id)
+                val (x, y) = screen!!.editor.frames.titlePoint(frame)
+                frameFromX = x
+                frameFromY = y
+                Input.moveTo(x, y)
+            }
+        }
+        step(3) { Input.holding = true }
+        for (i in 1..10) step(1) { Input.moveTo(frameFromX + i * 6f, frameFromY + i * 3f) }
+        step(3) { Input.holding = false }
+        step(10) {
+            val current = tile.graph.frames.firstOrNull()
+            check(current != null && current.x > frameX, "dragging the title moves the frame (${current?.x} from $frameX)")
+            inFrame {
+                val moved = ImNodes.getNodeScreenSpacePosX(extractNode.id) - nodeX
+                check(kotlin.math.abs(moved - 60f) < 3f, "the nodes inside move with it ($moved px)")
+            }
+            screenshot("18b_frame_moved")
+            Input.ctrl = true
+            Input.key(GLFW.GLFW_KEY_Z)
+        }
+        step(10) {
+            Input.ctrl = false
+            val current = tile.graph.frames.firstOrNull()
+            check(current != null && kotlin.math.abs(current.x - frameX) < 0.5f, "Ctrl+Z puts the frame back (${current?.x} vs $frameX)")
+            inFrame {
+                check(kotlin.math.abs(ImNodes.getNodeScreenSpacePosX(extractNode.id) - nodeX) < 2f, "and the nodes")
+                tile.graph.frames.clear()
+                screen!!.editor.pushUpdate()
+            }
+        }
 
         // the guide button of the toolbar: the editor gives way to GuideME's screen, and comes back afterwards
         if (org.cloudea.wirelesslogistics.integration.guideme.GuideCompat.isLoaded) {

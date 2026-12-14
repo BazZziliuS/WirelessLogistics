@@ -234,6 +234,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
             ImGui.openPopup("toolbar_load")
         }
         toolButtonSeparator()
+        if (toolButton(Icons.OBJECT_GROUP, EditorLang.text("tool.frame"), "Ctrl G", enabled = tile.graph.nodes.isNotEmpty())) editor.createFrame()
         if (toolButton(Icons.SITEMAP, EditorLang.text("tool.arrange"), "Ctrl Alt L", enabled = tile.graph.nodes.isNotEmpty())) editor.arrangeAll()
         if (toolButton(Icons.CROSSHAIRS, EditorLang.text("tool.focus"), "F")) editor.focusSelection()
         if (toolButton(Icons.HOME, EditorLang.text("tool.reset_view"), "Home")) editor.resetView()
@@ -389,7 +390,17 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         val nodes = "${graph.nodes.size}/${ServerConfig.maxNodes}"
         val links = "${graph.links.size}/${ServerConfig.maxLinks}"
         val counters = "${EditorLang.text("node_count", nodes)}   ${EditorLang.text("link_count", links)}   $sync"
-        val counterWidth = textWidth(counters)
+        // problems (a click goes to the next one), a graph switched off by redstone or slowed by the event limits
+        val status = editor.status
+        val errors = status.errors
+        val warnings = status.warnings
+        val state = listOfNotNull(
+            if (!status.active) "${Icons.PAUSE} ${EditorLang.text("status.off")}" else null,
+            if (status.throttled) "${Icons.WARNING} ${EditorLang.text("status.throttled")}" else null,
+            if (errors + warnings > 0) "${Icons.WARNING} ${EditorLang.count("status.problems", errors + warnings)}" else null
+        ).joinToString("   ")
+        val stateWidth = if (state.isEmpty()) 0f else textWidth(state) + 24.dp
+        val counterWidth = textWidth(counters) + stateWidth
         val message = editor.message
         val left = when {
             message != null && editor.messageIsError -> "${Icons.WARNING}  $message"
@@ -412,6 +423,17 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         if (bothFit || message == null) {
             if (bothFit) ImGui.sameLine(ImGui.getWindowWidth() - counterWidth - 12.dp)
             else ImGui.setCursorPosX(ImGui.getWindowWidth() - counterWidth - 12.dp)
+            if (state.isNotEmpty()) {
+                ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(if (errors > 0 || status.throttled) Theme.ERROR else Theme.WARNING))
+                ImGui.text(state)
+                ImGui.popStyleColor()
+                if (ImGui.isItemHovered()) {
+                    ImGui.setMouseCursor(imgui.flag.ImGuiMouseCursor.Hand)
+                    ImGui.setTooltip(EditorLang.text("status.problems_hint"))
+                }
+                if (ImGui.isItemClicked()) editor.focusNextProblem()
+                ImGui.sameLine(0f, 24.dp)
+            }
             val full = graph.nodes.size >= ServerConfig.maxNodes || graph.links.size >= ServerConfig.maxLinks
             ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(if (full) Theme.ERROR else Theme.TEXT_DIM))
             ImGui.text(counters)

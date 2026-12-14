@@ -18,6 +18,8 @@ object ControllerTicker : BlockEntityTicker<ControllerBlockEntity> {
         val graph = tile.graph
         val heads = graph.heads
         tile.refreshSignal()
+        // spread over the second, not every controller in the same tick
+        if ((level.gameTime + pos.asLong()) % 20L == 0L) tile.sendStatus()
         // most controllers wait for their next event, keep that path free of work
         if (heads.isEmpty() || !tile.active) return
 

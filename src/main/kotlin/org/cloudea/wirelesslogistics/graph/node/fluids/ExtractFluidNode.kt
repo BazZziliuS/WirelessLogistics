@@ -22,9 +22,11 @@ class ExtractFluidNode : Node("Extract Fluid") {
 
     private fun onEvent(event: TickEvent) {
         val rate = Rate(1000)!!
+        var moved = 0
         Output.links<StorePin>().forEach { tank ->
-            InputBlock.links<CapabilityPin>().forEach { it.extractFluidTo(tank, rate) }
+            InputBlock.links<CapabilityPin>().forEach { moved += it.extractFluidTo(tank, rate) }
         }
+        graph.activity?.moved(id, moved)
         event.sender = PassEvent
         PassEvent.callEvent(event)
     }

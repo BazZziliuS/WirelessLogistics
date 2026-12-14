@@ -26,6 +26,7 @@ of the selected node on the right, the toolbar on top and a status bar at the bo
 | --- | --- |
 | Space, Ctrl+N | Add node |
 | Del, Backspace | Delete the selection |
+| Ctrl+G | Put the selection (or the whole graph) in a frame |
 | Ctrl+Alt+L | Arrange the nodes by their links: the selection, or the whole graph |
 | Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) | Undo / redo: adding, deleting, links, values, moves, pastes |
 | Ctrl+C / Ctrl+V | Copy the selection (the whole graph if nothing is selected) / paste it |
@@ -37,6 +38,21 @@ of the selected node on the right, the toolbar on top and a status bar at the bo
 | Middle mouse button | Pan |
 | Alt+1 / Alt+2 | Node palette / properties |
 | Ctrl+Shift+F12 | Hide all panels |
+
+## Problems, activity and frames
+
+While the editor is open the controller reports once a second what its graph does:
+
+- **Problems**: a node outlined in red has an error, in orange a warning. The "!" on the node says what is wrong:
+  a Block Link without a block or whose block is gone, a block too far, not loaded or protected, a node that
+  never gets an event. The status bar counts them, a click on it goes to the next one.
+- **Activity**: links that carried something in the last second glow and dots run along them, from the output to
+  the input. Above a node that moves things you see how much a second (items, mB or FE).
+- **Frames**: Ctrl+G or the toolbar button puts the selected nodes in a coloured frame with a title. Drag the
+  title to move the frame with its nodes, the corner to resize it; right click or double click to rename it,
+  recolour or delete it.
+
+Nothing of this costs the server anything while nobody has the editor open.
 
 ## Copy, save and load
 

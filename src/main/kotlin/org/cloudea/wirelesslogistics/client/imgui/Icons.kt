@@ -27,6 +27,8 @@ object Icons {
     const val WRENCH = ""
     const val CODE = ""
     const val SITEMAP = ""
+    const val PAUSE = "\uF04C"
+    const val OBJECT_GROUP = "\uF247"
     const val MAP_MARKER = ""
     const val TOGGLE_ON = ""
     const val SIGN_OUT = ""

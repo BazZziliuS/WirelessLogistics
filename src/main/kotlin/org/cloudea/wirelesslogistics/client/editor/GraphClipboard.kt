@@ -122,7 +122,10 @@ object GraphClipboard {
         }
 
         // everything checked: only now the old graph may go
-        if (replace) graph.nodes.map { it.id }.forEach(graph::removeNode)
+        if (replace) {
+            graph.nodes.map { it.id }.forEach(graph::removeNode)
+            graph.frames.clear()
+        }
         nodes.forEachIndexed { i, node ->
             graph.addNode(node)
             place(node, offsets[i].first, offsets[i].second)

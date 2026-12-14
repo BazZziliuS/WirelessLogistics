@@ -22,9 +22,11 @@ class InsertPowerNode : Node("Insert Power") {
     val PassEvent by output(EventPin("event out", TickEvent::class)) //"Infinite" item output buffer
 
     private fun onEvent(actionEvent: TickEvent) {
+        var moved = 0
         OutputBlock.links<CapabilityPin>().forEach {
-            Input.extractTo(it as IEnergyStorage, EnergyPerTick(1000)!!)
+            moved += Input.extractTo(it as IEnergyStorage, EnergyPerTick(1000)!!)
         }
+        graph.activity?.moved(id, moved)
         actionEvent.sender = PassEvent
         PassEvent.callEvent(actionEvent)
     }
