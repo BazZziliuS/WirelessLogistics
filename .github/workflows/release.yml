@@ -167,6 +167,7 @@ jobs:
           dependencies: |
             kotlinforforge(required){modrinth:kotlin-for-forge}{curseforge:351264}
             mekanism(optional){modrinth:mekanism}{curseforge:268560}
+            mekanismgenerators(optional){modrinth:mekanism-generators}{curseforge:268566}
             ae2(optional){modrinth:ae2}{curseforge:223794}
             refinedstorage(optional){modrinth:refined-storage}{curseforge:243076}
             create(optional){modrinth:create}{curseforge:328085}
