@@ -9,12 +9,31 @@ import java.nio.file.Path
  * share them with other players. The files hold the clipboard format: loading checks them just like a paste
  * (see [GraphClipboard]), a file edited by hand cannot slip anything past it.
  */
-object GraphPresets {
-    const val EXTENSION = ".wlgraph"
-    private const val MAX_FILE = 4L * 1024 * 1024
-    private const val MAX_NAME = 48
+object GraphPresets : GraphFiles("graphs")
 
-    val folder: Path get() = FMLPaths.CONFIGDIR.get().resolve("wirelesslogistics").resolve("graphs")
+/** The player's own node groups in config/wirelesslogistics/templates, listed in the palette **/
+object GraphTemplates : GraphFiles("templates") {
+    private var cached: List<String>? = null
+    private var cachedAt = 0L
+
+    /** [list], read from the disk at most every few seconds: the palette asks every frame **/
+    fun listCached(): List<String> {
+        val now = System.currentTimeMillis()
+        if (cached == null || now - cachedAt > 3000) {
+            cached = list()
+            cachedAt = now
+        }
+        return cached!!
+    }
+
+    fun changed() {
+        cached = null
+    }
+}
+
+/** Graphs in the clipboard format as files of one folder of the config, by name **/
+open class GraphFiles(private val folderName: String) {
+    val folder: Path get() = FMLPaths.CONFIGDIR.get().resolve("wirelesslogistics").resolve(folderName)
 
     /** Names of the saved graphs, alphabetically **/
     fun list(): List<String> = try {
@@ -66,3 +85,7 @@ object GraphPresets {
         require(it.parent == folder.normalize()) { "outside the graphs folder" }
     }
 }
+
+private const val EXTENSION = ".wlgraph"
+private const val MAX_FILE = 4L * 1024 * 1024
+private const val MAX_NAME = 48

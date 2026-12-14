@@ -47,6 +47,7 @@ internal object NodeStyle {
         "time_weather" -> Icons.CLOUD
         "compare" -> Icons.BALANCE
         "redstone_output" -> Icons.LIGHTBULB
+        "notify" -> Icons.BELL
         else -> Icons.SITEMAP
     }
 

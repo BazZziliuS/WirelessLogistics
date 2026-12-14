@@ -13,6 +13,12 @@ object ClientHooks {
         org.cloudea.wirelesslogistics.client.selection.LinkHighlight.show(entity)
     }
 
+    fun ctrlDown(): Boolean = net.minecraft.client.gui.screens.Screen.hasControlDown()
+
+    fun startLinking(entity: ControllerBlockEntity) {
+        org.cloudea.wirelesslogistics.client.selection.BlockSelection.startLinking(entity, reopen = false)
+    }
+
     fun openControllerScreen(entity: ControllerBlockEntity) {
         Minecraft.getInstance().setScreen(ControllerScreen(entity))
     }

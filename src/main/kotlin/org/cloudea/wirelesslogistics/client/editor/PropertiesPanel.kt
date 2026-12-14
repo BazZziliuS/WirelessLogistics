@@ -25,15 +25,74 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
         when {
             selected.isEmpty() -> overview()
             selected.size == 1 -> node(selected.single())
-            else -> {
-                ImGui.textDisabled(EditorLang.count("selected_count", selected.size))
-                ImGui.separator()
-                for (node in selected) {
-                    if (ImGui.collapsingHeader("${NodeStyle.icon(node)}  ${EditorLang.node(node.name)}##sel_${node.id}")) {
-                        node(node, header = false)
-                    }
-                }
+            else -> several(selected)
+        }
+    }
+
+    /**
+     * Several nodes: what can be done to all of them, the settings of all at once when they are of one type,
+     * then each node on its own.
+     */
+    private fun several(selected: List<Node>) {
+        ImGui.textDisabled(EditorLang.count("selected_count", selected.size))
+        ImGui.separator()
+        ImGui.spacing()
+        val align = "${Icons.ALIGN_LEFT} ${EditorLang.text("align")}"
+        if (ImGui.button(align)) ImGui.openPopup("properties_align")
+        if (ImGui.beginPopup("properties_align")) {
+            editor.alignMenuItems()
+            ImGui.endPopup()
+        }
+        val off = selected.all { it.disabled }
+        val disable = "${Icons.BAN} ${EditorLang.text(if (off) "enable_node" else "disable_node")}"
+        sameLineIfFits(disable)
+        if (ImGui.button(disable)) editor.toggleDisabled(selected)
+        val template = "${Icons.BOOKMARK} ${EditorLang.text("template.save")}"
+        sameLineIfFits(template)
+        if (ImGui.button(template)) editor.templateRequested = selected.map { it.id }
+        val delete = "${Icons.TRASH} ${EditorLang.text("delete_node")}"
+        sameLineIfFits(delete)
+        ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(Theme.ERROR))
+        val deleted = ImGui.button(delete)
+        ImGui.popStyleColor()
+        if (deleted) {
+            editor.deleteSelection()
+            return
+        }
+
+        val type = ModNodes.typeOf(selected.first())
+        if (type != null && selected.all { ModNodes.typeOf(it) == type }) sharedSettings(selected)
+
+        sectionTitle(EditorLang.text("section.nodes"))
+        for (node in selected) {
+            if (ImGui.collapsingHeader("${NodeStyle.icon(node)}  ${EditorLang.node(node.name)}##sel_${node.id}")) {
+                node(node, header = false)
             }
+        }
+    }
+
+    /**
+     * Nodes of one type: the settings of the first one, a change is copied to every other node (to the same pin,
+     * when it is not linked there).
+     */
+    private fun sharedSettings(nodes: List<Node>) {
+        val first = nodes.first()
+        val pins = first.inputs.filterIsInstance<VarPin>().filter { !it.isLinked() }
+        if (pins.isEmpty()) return
+        sectionTitle(EditorLang.count("settings.all", nodes.size))
+        val before = pins.map { it.value }
+        valueTable("shared_${first.id}", pins) { pin ->
+            ImGui.setNextItemWidth(-1f)
+            pin.drawValue(showLabel = false)
+        }
+        for ((index, pin) in pins.withIndex()) {
+            if (pin.value == before[index]) continue
+            val at = first.inputs.indexOf(pin)
+            for (other in nodes.drop(1)) {
+                val target = other.inputs.getOrNull(at) as? VarPin ?: continue
+                if (target.name == pin.name && !target.isLinked()) target.value = pin.value
+            }
+            PendingEdits.changed = true
         }
     }
 
@@ -112,7 +171,10 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
             sectionTitle(EditorLang.text("section.readings"))
             valueTable("readings_${node.id}", readings) { pin ->
                 ImGui.alignTextToFramePadding()
-                ImGui.text(formatValue(pin.value))
+                // what the server holds now, the copy of the editor is only as fresh as the last edit
+                val live = editor.status.value(pin.id)
+                if (live != null) ImGui.textColored(Theme.rgba(Theme.SUCCESS), formatValue(live))
+                else ImGui.text(formatValue(pin.value))
             }
         }
         val linkedInputs = pins.filter { it.isInput && it.isLinked() }
@@ -130,6 +192,9 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
             contents(store)
         }
 
+        activity(node)
+        if (header) note(node)
+
         val all = node.inputs + node.outputs
         val linked = all.filter { it.isLinked() }
         sectionTitle("${EditorLang.text("section.connections")}  ${linked.size}/${all.size}")
@@ -138,6 +203,60 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
             ImGui.textDisabled(EditorLang.text("properties.no_links"))
             ImGui.popTextWrapPos()
         } else for (pin in linked) connectionRow(pin)
+    }
+
+    private val samples = FloatArray(60)
+
+    /** The last minute of the node as bars: what it moved each second, or its events **/
+    private fun activity(node: Node) {
+        val history = editor.status.history(node.id)
+        if (history.isEmpty()) return
+        sectionTitle(EditorLang.text("section.activity"))
+        val count = minOf(history.size, samples.size)
+        for (i in 0 until count) samples[i] = history[history.size - count + i].toFloat()
+        val max = (0 until count).maxOf { samples[it] }
+        val min = (0 until count).minOf { samples[it] }
+        val total = (0 until count).sumOf { samples[it].toDouble() }.toLong()
+        val average = total.toDouble() / count
+        val unit = when {
+            node.name.contains("Fluid") -> " mB"
+            node.name.contains("Power") -> " FE"
+            else -> ""
+        }
+        // the same every second: a chart of equal bars says nothing, one line does
+        if (max == min) {
+            ImGui.textDisabled(EditorLang.text("activity.steady", "${max.toLong()}$unit", count))
+            if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("activity.hint"))
+            return
+        }
+        ImGui.text(EditorLang.text("activity.summary", "$total$unit", count, "%.1f".format(average), "${min.toLong()}", "${max.toLong()}"))
+        val overlay = ""
+        ImGui.pushStyleColor(ImGuiCol.PlotHistogram, Theme.rgba(Theme.SUCCESS))
+        ImGui.plotHistogram("##activity_${node.id}", samples, count, 0, overlay, 0f, maxOf(max, 1f) * 1.15f,
+            ImGui.getContentRegionAvailX(), 48.dp)
+        ImGui.popStyleColor()
+        if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("activity.hint"))
+    }
+
+    private val noteText = imgui.type.ImString(Node.MAX_NOTE + 1)
+    private var noteNode = -1
+
+    /** The node's note, sent like a value once the field is left **/
+    private fun note(node: Node) {
+        sectionTitle(EditorLang.text("section.note"))
+        if (noteNode != node.id || !ImGui.isAnyItemActive()) {
+            noteNode = node.id
+            noteText.set(node.note)
+        }
+        if (ImGui.inputTextMultiline("##note_${node.id}", noteText, -1f, ImGui.getTextLineHeight() * 3.5f)) {
+            node.note = noteText.get()
+            PendingEdits.changed = true
+        }
+        if (node.note.isEmpty() && !ImGui.isItemActive()) {
+            // a hint inside the empty field
+            ImGui.getWindowDrawList().addText(ImGui.getItemRectMinX() + ImGui.getStyle().framePaddingX,
+                ImGui.getItemRectMinY() + ImGui.getStyle().framePaddingY, Theme.rgba(Theme.TEXT_DIM), EditorLang.text("note.hint"))
+        }
     }
 
     /** Icon, name, category and description on a tinted card with the category's color on the left **/
@@ -193,6 +312,13 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
         sameLineIfFits(duplicate)
         if (ImGui.button(duplicate)) editor.duplicate(listOf(node))
         if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("duplicate.hint"))
+        val disable = "${Icons.BAN} ${EditorLang.text(if (node.disabled) "enable_node" else "disable_node")}"
+        sameLineIfFits(disable)
+        if (ImGui.button(disable)) editor.toggleDisabled(listOf(node))
+        if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("disable.hint"))
+        val template = "${Icons.BOOKMARK} ${EditorLang.text("template.save")}"
+        sameLineIfFits(template)
+        if (ImGui.button(template)) editor.templateRequested = listOf(node.id)
         val deleteLabel = "${Icons.TRASH} ${EditorLang.text("delete_node")}"
         sameLineIfFits(deleteLabel)
         ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(Theme.ERROR))
@@ -287,16 +413,6 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
         return longest.coerceIn(60.dp, ImGui.getContentRegionAvailX() * 0.5f) + 4.dp
     }
 
-    private fun formatValue(value: Any?): String = when (value) {
-        is Boolean -> EditorLang.bool(value)
-        is Int -> "%,d".format(value)
-        is Float -> if (kotlin.math.abs(value) >= 1000f) "%,.0f".format(value) else "%,.2f".format(value)
-        is net.minecraft.core.BlockPos -> "${value.x}, ${value.y}, ${value.z}"
-        is net.minecraft.core.Direction -> EditorLang.face(value)
-        null -> "—"
-        else -> value.toString()
-    }
-
     private fun sectionTitle(title: String) {
         ImGui.dummy(0f, 6.dp)
         ImGui.textDisabled(title.uppercase())
@@ -305,4 +421,15 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
     }
 
     private val Pin.isInput: Boolean get() = connectorType == Pin.ConnectorType.Input
+}
+
+/** A value as the editor shows it: booleans and faces translated, numbers grouped **/
+internal fun formatValue(value: Any?): String = when (value) {
+    is Boolean -> EditorLang.bool(value)
+    is Int -> "%,d".format(value)
+    is Float -> if (kotlin.math.abs(value) >= 1000f) "%,.0f".format(value) else "%,.2f".format(value)
+    is net.minecraft.core.BlockPos -> "${value.x}, ${value.y}, ${value.z}"
+    is net.minecraft.core.Direction -> EditorLang.face(value)
+    null -> "—"
+    else -> value.toString()
 }

@@ -26,10 +26,16 @@ class EventPin<T : GraphEvent>(
     }
 
     private fun receiveEvent(event: Any) {
-        // disabled node types (server config) swallow their events
-        if (javaType.isInstance(event) && ServerConfig.isEnabled(parent)) {
-            eventReceiver(javaType.cast(event))
+        if (!javaType.isInstance(event)) return
+        val node = parent
+        if (node.disabled) {
+            // switched off in the editor: a filter lets everything through, the events go on unchanged
+            if (event is org.cloudea.wirelesslogistics.graph.event.FilterEvent) event.accepted = true
+            for (output in node.outputs) if (output is EventPin<*>) output.callEvent(event)
+            return
         }
+        // disabled node types (server config) swallow their events
+        if (ServerConfig.isEnabled(node)) eventReceiver(javaType.cast(event))
     }
 
     /**

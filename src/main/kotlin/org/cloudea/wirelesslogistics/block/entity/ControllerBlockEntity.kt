@@ -19,6 +19,7 @@ import org.cloudea.wirelesslogistics.network.packet.EditorClosedPacket
 import org.cloudea.wirelesslogistics.network.packet.GraphRequestPacket
 import org.cloudea.wirelesslogistics.network.packet.GraphUpdatePacket
 import org.cloudea.wirelesslogistics.registry.ModBlockEntities
+import org.cloudea.wirelesslogistics.util.putPrimitive
 
 /**
  * Holds the node graph of a logistics controller. The graph is ticked on the server by [ControllerTicker].
@@ -108,11 +109,11 @@ class ControllerBlockEntity(pos: BlockPos, state: BlockState) :
      * Server side, once a second: the problems of the nodes and what the graph did, to the players that have its
      * editor open. Activity is only recorded while somebody looks.
      */
-    fun sendStatus() {
+    fun sendStatus(force: Boolean = false) {
         val level = level as? net.minecraft.server.level.ServerLevel ?: return
         val sessions = org.cloudea.wirelesslogistics.network.EditorSessions
         val at = net.minecraft.core.GlobalPos.of(level.dimension(), worldPosition)
-        if (!sessions.isWatched(at)) {
+        if (!force && !sessions.isWatched(at)) {
             graph.activity = null
             return
         }
@@ -128,10 +129,24 @@ class ControllerBlockEntity(pos: BlockPos, state: BlockState) :
             for (e in activity.moved.int2LongEntrySet()) { out[i++] = e.intKey.toLong(); out[i++] = e.longValue }
         }
         val packet = org.cloudea.wirelesslogistics.network.packet.GraphStatusPacket(
-            level.dimension(), worldPosition, active, graph.throttled, problems, pairs(activity.links), pairs(activity.events), moved
+            level.dimension(), worldPosition, active, graph.throttled, problems, pairs(activity.links), pairs(activity.events), moved,
+            liveValues()
         )
-        activity.clear()
+        // a status sent early (after a step) leaves the activity for the regular one, that shows it a whole second
+        if (!force) activity.clear()
         viewers.forEach { PacketDistributor.sendToPlayer(it, packet) }
+    }
+
+    /** What the value outputs hold right now on the server, by pin id, for the editor's tooltips and readings **/
+    private fun liveValues(): CompoundTag {
+        val values = CompoundTag()
+        for (node in graph.nodes) for (pin in node.outputs) {
+            if (pin !is org.cloudea.wirelesslogistics.graph.pin.VarPin) continue
+            val value = pin.value ?: continue
+            if (value is String && value.length > 256) continue
+            values.putPrimitive(pin.id.toString(), value)
+        }
+        return values
     }
 
     /** Server side: the graph changed without an editor (a computer set a value), show it in open editors **/

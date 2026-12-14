@@ -114,7 +114,12 @@ class ControllerBlock : Block(
         val tile = world.getBlockEntity(pos)
         if (tile is ControllerBlockEntity) {
             // sneaking: only show what it is linked to, without opening the editor
-            if (player.isShiftKeyDown) ClientHooks.showLinks(tile) else ClientHooks.openControllerScreen(tile)
+            // Ctrl: pick blocks in the world for new Block Links, without the editor
+            when {
+                ClientHooks.ctrlDown() -> ClientHooks.startLinking(tile)
+                player.isShiftKeyDown -> ClientHooks.showLinks(tile)
+                else -> ClientHooks.openControllerScreen(tile)
+            }
         }
         return InteractionResult.SUCCESS
     }

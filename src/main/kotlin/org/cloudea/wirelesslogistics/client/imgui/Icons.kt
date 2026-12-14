@@ -79,6 +79,15 @@ object Icons {
     const val FIRE = "\uF06D"
     const val MAGIC = "\uF0D0"
     const val ARROW_RIGHT = "\uF061"
+    const val ARROW_UP = "\uF062"
+    const val ARROW_DOWN = "\uF063"
+    const val BELL = "\uF0F3"
+    const val STEP_FORWARD = "\uF051"
+    const val BAN = "\uF05E"
+    const val STICKY_NOTE = "\uF249"
+    const val BOOKMARK = "\uF02E"
+    const val BAR_CHART = "\uF080"
+    const val ALIGN_LEFT = "\uF036"
 
     fun category(category: String): String = when (category) {
         "world" -> GLOBE

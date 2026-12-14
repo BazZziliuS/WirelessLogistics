@@ -22,6 +22,9 @@ internal object NodePalette {
     /** The node type being dragged out of the palette, dropped onto the canvas by [finishDrag] **/
     internal var dragging: NodeType<*>? = null
 
+    /** The template being dragged out of the palette **/
+    internal var draggingTemplate: String? = null
+
     /** For tests: where each node type's row was drawn last, by key **/
     internal val rowPositions = HashMap<String, Pair<Float, Float>>()
 
@@ -67,6 +70,7 @@ internal object NodePalette {
             }
             ImGui.separator()
         }
+        templates(editor)
         for ((category, types) in byCategory) {
             ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(Theme.categoryColor(category)))
             val open = ImGui.treeNodeEx(
@@ -83,6 +87,41 @@ internal object NodePalette {
                 ImGui.treePop()
             }
         }
+    }
+
+    /** The player's templates (see [GraphTemplates]): a click adds one, a drag drops it, a right click deletes it **/
+    private fun templates(editor: GraphEditor) {
+        val names = GraphTemplates.listCached()
+        if (names.isEmpty()) return
+        ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(Theme.ACCENT))
+        val open = ImGui.treeNodeEx("${Icons.BOOKMARK}##palette_templates",
+            ImGuiTreeNodeFlags.DefaultOpen or ImGuiTreeNodeFlags.SpanAvailWidth or ImGuiTreeNodeFlags.FramePadding)
+        ImGui.popStyleColor()
+        ImGui.sameLine()
+        ImGui.text(EditorLang.text("palette.templates"))
+        ImGui.sameLine()
+        ImGui.textDisabled("${names.size}")
+        if (open) {
+            for (name in names) {
+                ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(Theme.ACCENT))
+                ImGui.text(Icons.BOOKMARK)
+                ImGui.popStyleColor()
+                ImGui.sameLine(0f, 6.dp)
+                val clicked = ImGui.selectable("$name##template_$name") && draggingTemplate == null
+                if (ImGui.isItemActive() && ImGui.isMouseDragging(0, 4.dp)) draggingTemplate = name
+                if (ImGui.isItemHovered() && draggingTemplate == null) ImGui.setTooltip(EditorLang.text("template.hint"))
+                if (ImGui.beginPopupContextItem("template_menu_$name")) {
+                    if (ImGui.menuItem("${Icons.TRASH}  ${EditorLang.text("load.delete")}")) {
+                        GraphTemplates.delete(name)
+                        GraphTemplates.changed()
+                    }
+                    ImGui.endPopup()
+                }
+                if (clicked) GraphTemplates.read(name)?.let { editor.paste(it) }
+            }
+            ImGui.treePop()
+        }
+        ImGui.separator()
     }
 
     /** One node type as a selectable row with its icon, the description as tooltip. True when clicked. **/
@@ -116,11 +155,19 @@ internal object NodePalette {
      * mouse. Released anywhere else, nothing is added.
      */
     fun finishDrag(editor: GraphEditor, overPanel: Boolean) {
-        val type = dragging ?: return
         val x = ImGui.getMousePosX()
         val y = ImGui.getMousePosY()
         val overCanvas = !overPanel && x in editor.canvasX..editor.canvasX + editor.canvasWidth &&
             y in editor.canvasY..editor.canvasY + editor.canvasHeight
+        draggingTemplate?.let { name ->
+            if (!ImGui.isMouseDown(0)) {
+                draggingTemplate = null
+                // the paste goes where the mouse is
+                if (overCanvas) GraphTemplates.read(name)?.let { editor.paste(it) }
+            } else ImGui.setTooltip("${Icons.BOOKMARK} $name\n${EditorLang.text(if (overCanvas) "palette.drop" else "palette.drag")}")
+            return
+        }
+        val type = dragging ?: return
         if (!ImGui.isMouseDown(0)) {
             dragging = null
             if (overCanvas) create(editor, type, x - 24.dp to y - 12.dp)

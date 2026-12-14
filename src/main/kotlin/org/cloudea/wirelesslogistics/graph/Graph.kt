@@ -46,6 +46,9 @@ class Graph(internal val tile: ControllerBlockEntity) : Serial {
     /** How a redstone signal into the controller block affects the whole graph, see [RedstoneMode] **/
     var redstoneMode = RedstoneMode.DISABLES
 
+    /** Paused in the editor: the Tick nodes do not fire, the editor's "step" fires them once (see ControllerTicker.step) **/
+    var paused = false
+
 
     /** Physical pixels per logical pixel (UI scale x zoom) the node positions in [meta] were saved at, 0 if unknown **/
     private var metaScale = 0f
@@ -195,6 +198,7 @@ class Graph(internal val tile: ControllerBlockEntity) : Serial {
             putFloat("metaScale", metaScale)
         }
         putInt("redstoneMode", redstoneMode.ordinal)
+        if (paused) putBoolean("paused", true)
         putInt("nextNodeId", nextNodeId)
         putInt("nextPinId", nextPinId)
         putInt("nextLinkId", nextLinkId)
@@ -216,6 +220,7 @@ class Graph(internal val tile: ControllerBlockEntity) : Serial {
             metaScale = getFloat("metaScale")
         }
         redstoneMode = if (contains("redstoneMode")) RedstoneMode.of(getInt("redstoneMode")) else RedstoneMode.DISABLES
+        paused = getBoolean("paused")
         nextNodeId = getInt("nextNodeId")
         nextPinId = getInt("nextPinId")
         nextLinkId = getInt("nextLinkId")

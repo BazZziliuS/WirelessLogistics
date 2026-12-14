@@ -153,7 +153,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         val io = ImGui.getIO()
         var hovered = false
         // a node dragged out of the floating palette: the palette steps aside so the canvas is free for the drop
-        if (floatingPalette && NodePalette.dragging != null) floatingPalette = false
+        if (floatingPalette && (NodePalette.dragging != null || NodePalette.draggingTemplate != null)) floatingPalette = false
         if (floatingPalette) {
             val width = minOf(paletteWidth.dp, io.displaySizeX * 0.85f)
             hovered = floatingWindow("palette_float", EditorLang.text("window.palette"), 0f, top, width, height) {
@@ -237,10 +237,16 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         if (toolButton(Icons.OBJECT_GROUP, EditorLang.text("tool.frame"), "Ctrl G", enabled = tile.graph.nodes.isNotEmpty())) editor.createFrame()
         if (toolButton(Icons.SITEMAP, EditorLang.text("tool.arrange"), "Ctrl Alt L", enabled = tile.graph.nodes.isNotEmpty())) editor.arrangeAll()
         if (toolButton(Icons.MAGIC, EditorLang.text("tool.optimize"), enabled = tile.graph.nodes.isNotEmpty())) openOptimizer()
+        if (toolButton(Icons.SEARCH, EditorLang.text("tool.find"), "Ctrl F", enabled = tile.graph.nodes.isNotEmpty())) editor.searchRequested = true
         if (toolButton(Icons.CROSSHAIRS, EditorLang.text("tool.focus"), "F")) editor.focusSelection()
         if (toolButton(Icons.HOME, EditorLang.text("tool.reset_view"), "Home")) editor.resetView()
         if (toolButton(Icons.MAP, EditorLang.text("tool.minimap"), active = editor.showMiniMap)) editor.showMiniMap = !editor.showMiniMap
         if (toolButton(Icons.EYE, EditorLang.text("tool.show_in_world"))) showInWorld()
+        if (toolButton(Icons.MAP_MARKER, EditorLang.text("tool.pick_blocks"))) pickBlocks()
+        toolButtonSeparator()
+        val paused = tile.graph.paused
+        if (toolButton(if (paused) Icons.PLAY else Icons.PAUSE, EditorLang.text(if (paused) "tool.resume" else "tool.pause"), active = paused)) editor.togglePause()
+        if (toolButton(Icons.STEP_FORWARD, EditorLang.text("tool.step"), enabled = paused)) editor.stepGraph()
         toolButtonSeparator()
         if (toolButton(Icons.ZOOM_OUT, EditorLang.text("tool.zoom_out"), "Ctrl -")) editor.zoomOut()
         // the zoom level, a click goes back to 100%
@@ -267,6 +273,8 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         savePopup()
         loadPopup()
         optimizerPopup()
+        searchPopup()
+        templatePopup()
 
         // panel toggles on the right, like IDEA's tool window buttons
         val icons = listOfNotNull(Icons.BOOK.takeIf { GuideCompat.isLoaded }, Icons.CUBES, Icons.COLUMNS)
@@ -299,6 +307,57 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         }
         if (editor.optimizer.draw()) ImGui.closeCurrentPopup()
         ImGui.endPopup()
+    }
+
+    internal val search = GraphSearch(editor) { tile.graph }
+
+    private fun searchPopup() {
+        if (editor.searchRequested) {
+            editor.searchRequested = false
+            ImGui.openPopup("toolbar_find")
+        }
+        if (!ImGui.beginPopup("toolbar_find")) return
+        if (search.draw()) ImGui.closeCurrentPopup()
+        ImGui.endPopup()
+    }
+
+    private val templateName = imgui.type.ImString(64)
+    private var templateNodes: List<Int> = emptyList()
+
+    /** Saves the nodes the editor asked for as a template of the palette, under a name the player types **/
+    private fun templatePopup() {
+        editor.templateRequested?.let {
+            editor.templateRequested = null
+            templateNodes = it
+            templateName.set("")
+            ImGui.openPopup("toolbar_template")
+        }
+        if (!ImGui.beginPopup("toolbar_template")) return
+        ImGui.textDisabled(EditorLang.count("template.title", templateNodes.size))
+        if (ImGui.isWindowAppearing()) ImGui.setKeyboardFocusHere()
+        ImGui.setNextItemWidth(220.dp)
+        val enter = ImGui.inputTextWithHint("##template_name", EditorLang.text("save.name"), templateName,
+            imgui.flag.ImGuiInputTextFlags.EnterReturnsTrue)
+        val name = GraphTemplates.cleanName(templateName.get())
+        val exists = name != null && name in GraphTemplates.list()
+        if (exists) ImGui.textColored(Theme.rgba(Theme.WARNING), EditorLang.text("save.overwrite"))
+        ImGui.beginDisabled(name == null)
+        if ((ImGui.button(EditorLang.text(if (exists) "save.replace" else "save.button")) || enter) && name != null) {
+            val text = editor.encodeNodes(templateNodes)
+            val ok = text != null && GraphTemplates.save(name, text)
+            GraphTemplates.changed()
+            editor.showMessage(EditorLang.text(if (ok) "template.done" else "save.failed", name), error = !ok)
+            ImGui.closeCurrentPopup()
+        }
+        ImGui.endDisabled()
+        ImGui.endPopup()
+    }
+
+    /** Closes the editor to pick blocks in the world for new Block Links, then opens it again **/
+    fun pickBlocks() {
+        Minecraft.getInstance().tell {
+            org.cloudea.wirelesslogistics.client.selection.BlockSelection.startLinking(tile, reopen = true)
+        }
     }
 
     private val presetName = imgui.type.ImString(64)
@@ -418,6 +477,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         val errors = status.errors
         val warnings = status.warnings
         val state = listOfNotNull(
+            if (graph.paused) "${Icons.PAUSE} ${EditorLang.text("status.paused")}" else null,
             if (!status.active) "${Icons.PAUSE} ${EditorLang.text("status.off")}" else null,
             if (status.throttled) "${Icons.WARNING} ${EditorLang.text("status.throttled")}" else null,
             if (errors + warnings > 0) "${Icons.WARNING} ${EditorLang.count("status.problems", errors + warnings)}" else null

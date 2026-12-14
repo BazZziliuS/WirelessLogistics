@@ -89,6 +89,34 @@ object ServerPayloadHandler {
             org.cloudea.wirelesslogistics.graph.BlockContents.of(node)))
     }
 
+    /** The editor's step of a paused graph: only when it is paused, at most twice a second per player **/
+    fun handleStep(packet: org.cloudea.wirelesslogistics.network.packet.GraphStepPacket, context: IPayloadContext) {
+        val player = context.player() as? ServerPlayer ?: return
+        val (level, entity) = findEditable(player, packet.dimension, packet.pos) ?: return
+        val now = level.gameTime
+        if (now - (lastStep[player] ?: Long.MIN_VALUE / 2) < 10) return
+        lastStep[player] = now
+        if (!entity.graph.paused) return
+        org.cloudea.wirelesslogistics.block.entity.ControllerTicker.step(entity)
+        // what the step did, without waiting for the next status
+        entity.sendStatus(force = true)
+    }
+
+    private val lastStep = java.util.WeakHashMap<ServerPlayer, Long>()
+
+    /**
+     * Blocks picked in the world: a Block Link for each block the graph does not link yet, within the node limit.
+     * Reach and permissions are checked when the links are used, like for links made in the editor.
+     */
+    fun handleAddBlockLinks(packet: org.cloudea.wirelesslogistics.network.packet.AddBlockLinksPacket, context: IPayloadContext) {
+        val player = context.player() as? ServerPlayer ?: return
+        val (level, entity) = findEditable(player, packet.dimension, packet.pos) ?: return
+        val (added, full) = org.cloudea.wirelesslogistics.graph.BlockLinks.add(entity, packet.blocks)
+        if (added > 0) entity.syncToEditors()
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+            if (full) "message.wirelesslogistics.links_added.full" else "message.wirelesslogistics.links_added", added), true)
+    }
+
     fun handleEditorClosed(packet: EditorClosedPacket, context: IPayloadContext) {
         val player = context.player() as? ServerPlayer ?: return
         EditorSessions.closed(player, GlobalPos.of(packet.dimension, packet.pos))

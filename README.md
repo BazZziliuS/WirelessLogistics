@@ -92,7 +92,7 @@ The in-game guide has the details: press **G** while looking at the controller, 
 | Refined Storage | RS Count, RS Extract, RS Insert, RS Craft *(Refined Storage 2)* |
 | Create | Kinetics, Set Speed *(Create)* |
 | Computers | Computer Event *(CC: Tweaked)* |
-| Logic | Redstone, Sensor, Compare, Math, Redstone Output |
+| Logic | Redstone, Sensor, Compare, Math, Redstone Output, Notify |
 | Utilities | Variable, Tick (redstone modes), Buffer |
 | Functions | Function, Call |
 

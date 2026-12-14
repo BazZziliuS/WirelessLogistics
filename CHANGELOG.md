@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.6.0] - 2026-12-14
+
+### Added
+
+- Live values: the tooltip of a value pin and the readings of the properties panel show what the server holds now,
+  and the panel shows what the node did in the last minute: a chart when it changes, one line when it is steady.
+- Ctrl + click adds a node to the selection or takes it out.
+- Pause and step: the toolbar stops the Tick nodes of a graph and fires them once at a time.
+- Switch nodes off without deleting them (M): events go on through them, a switched off filter lets everything
+  through.
+- Notes on nodes, shown when the mouse is over the node.
+- Find in the graph (Ctrl+F): names, linked blocks, coordinates, values and notes, in a list under the field
+  that the arrows and Enter walk.
+- Settings of several nodes of one type at once, and aligning the selection.
+- Templates: save nodes as a template of the palette, add them by click or drag.
+- Pick several blocks at once (Shift + click, Ctrl + click two corners), also without the editor (Ctrl + right
+  click on the controller): each gets a Block Link.
+- **Notify** node: a chat message, a line above the hotbar or a title for the owner, when a condition becomes true.
+
+### Changed
+
+- The network protocol changed: server and players need the same version.
+
 ## [1.5.0] - 2026-12-14
 
 ### Added

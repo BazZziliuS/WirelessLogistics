@@ -101,6 +101,7 @@ object ModNodes {
     val COMPARE = register("logic") { CompareNode() }
     val MATH = register("logic") { org.cloudea.wirelesslogistics.graph.node.logic.MathNode() }
     val REDSTONE_OUTPUT = register("logic") { RedstoneOutputNode() }
+    val NOTIFY = register("logic") { org.cloudea.wirelesslogistics.graph.node.logic.NotifyNode() }
     // CC: Tweaked computers (the node itself has no CC classes)
     val COMPUTER_EVENT: NodeType<ComputerEventNode>? = if (ComputerCraftCompat.isLoaded) register("computers") { ComputerEventNode() } else null
 

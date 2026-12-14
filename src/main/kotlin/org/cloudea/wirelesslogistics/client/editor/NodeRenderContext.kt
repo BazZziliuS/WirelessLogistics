@@ -35,19 +35,26 @@ class NodeRenderContext {
     }
 
     private var pushedColors = 0
+    private var disabledNode = false
 
     /** True while a node is drawn, widgets may make it wider then **/
     internal var insideNode = false
         private set
 
     fun begin(node: Node, minWidth: Int = 140) {
-        val accent = Theme.categoryColor(NodeStyle.category(node))
-        pushColor(ImNodesColorStyle.TitleBar, Theme.mix(accent, Theme.PANEL, 0.62f))
+        // a switched off node is grey and faded
+        val accent = if (node.disabled) Theme.TEXT_DIM else Theme.categoryColor(NodeStyle.category(node))
+        disabledNode = node.disabled
+        if (disabledNode) ImGui.pushStyleVar(imgui.flag.ImGuiStyleVar.Alpha, 0.5f)
+        // the editor's own selection (Ctrl + click) is not known to imnodes: it looks selected all the same
+        val selected = node.id in selectedNodes
+        pushColor(ImNodesColorStyle.TitleBar, Theme.mix(accent, Theme.PANEL, if (selected) 0.45f else 0.62f))
+        if (selected) pushColor(ImNodesColorStyle.NodeBackground, Theme.NODE_HOVER)
         pushColor(ImNodesColorStyle.TitleBarHovered, Theme.mix(accent, Theme.PANEL, 0.52f))
         pushColor(ImNodesColorStyle.TitleBarSelected, Theme.mix(accent, Theme.PANEL, 0.45f))
         val problems = status?.problems?.get(node.id)
         when {
-            node.id in selectedNodes -> pushColor(ImNodesColorStyle.NodeOutline, Theme.ACCENT)
+            selected -> pushColor(ImNodesColorStyle.NodeOutline, Theme.ACCENT)
             problems != null -> pushColor(ImNodesColorStyle.NodeOutline, if (problems.any { it.error }) Theme.ERROR else Theme.WARNING)
         }
 
@@ -59,7 +66,7 @@ class NodeRenderContext {
         ImGui.text(NodeStyle.icon(node))
         ImGui.popStyleColor()
         ImGui.sameLine()
-        val title = EditorLang.node(node.name)
+        val title = if (node.disabled) "${EditorLang.node(node.name)}  ${Icons.BAN}" else EditorLang.node(node.name)
         ImGui.text(title)
         ImGui.calcTextSize(bufferVec, title)
         val used = bufferVec.x + ImGui.getFontSize() + ImGui.getStyle().itemSpacingX
@@ -117,6 +124,8 @@ class NodeRenderContext {
         }
         drawBadges(node)
         ImNodes.endNode()
+        if (disabledNode) ImGui.popStyleVar()
+        disabledNode = false
         insideNode = false
         repeat(pushedColors) { ImNodes.popColorStyle() }
         pushedColors = 0
@@ -127,14 +136,23 @@ class NodeRenderContext {
      * right corner for problems, what the node moved last second above it.
      */
     private fun drawBadges(node: Node) {
-        val status = status ?: return
-        val problems = status.problems[node.id]
-        val moved = status.moved(node.id)
-        if (problems == null && moved == 0L) return
         val draw = ImGui.getWindowDrawList()
         val left = ImNodes.getNodeScreenSpacePosX(node.id)
         val top = ImNodes.getNodeScreenSpacePosY(node.id)
         val right = left + ImNodes.getNodeDimensionsX(node.id)
+        if (node.note.isNotEmpty()) {
+            // a note: a little sheet on the top left corner, the note shows when the mouse is over the node
+            val size = ImGui.getFontSize() * 1.1f
+            val x = left - size * 0.35f
+            val y = top - size * 0.35f
+            draw.addRectFilled(x, y, x + size, y + size, Theme.rgba(Theme.WARNING), size * 0.2f)
+            ImGui.calcTextSize(bufferVec, Icons.STICKY_NOTE)
+            draw.addText(x + (size - bufferVec.x) / 2f, y + (size - bufferVec.y) / 2f, Theme.rgba(0x1E1F22), Icons.STICKY_NOTE)
+        }
+        val status = status ?: return
+        val problems = status.problems[node.id]
+        val moved = status.moved(node.id)
+        if (problems == null && moved == 0L) return
         if (problems != null) {
             val error = problems.any { it.error }
             val radius = ImGui.getFontSize() * 0.62f

@@ -554,6 +554,158 @@ object ClientAutoTest {
             check(tile.graph.nodes.size == cleanNodes, "Ctrl+Y cleans it up again (${tile.graph.nodes.size})")
         }
 
+        // 8v. Live values and the last minute, pause and step, a switched off node with a note, search, align, templates
+        lateinit var compare: org.cloudea.wirelesslogistics.graph.node.logic.CompareNode
+        val insertOf = { tile.graph.nodes.filterIsInstance<InsertNode>().first() }
+        step(5) { inFrame {
+            compare = add(org.cloudea.wirelesslogistics.graph.node.logic.CompareNode(), 0.72f, 0.1f)
+            tile.graph.link(compare.DoAction, tile.graph.nodes.filterIsInstance<TickNode>().first().OnTick)
+            screen!!.editor.pushUpdate()
+        } }
+        awaitUntil("the server sends what the outputs hold", 300) { screen!!.editor.status.value(compare.Result.id) != null }
+        step(0) {
+            val status = screen!!.editor.status
+            check(status.value(compare.Result.id) is Boolean, "the live value of the compare result (${status.value(compare.Result.id)})")
+            check(status.history(insertOf().id).isNotEmpty(), "the last minute of the insert node is recorded")
+            inFrame { screen!!.editor.togglePause() }
+        }
+        awaitUntil("the server pauses the graph", 100) {
+            onServer { level -> (level.getBlockEntity(tile.blockPos) as ControllerBlockEntity).graph.paused }.get()
+        }
+        // a step waits after its action: two whole seconds of status without anything moving
+        step(50) {}
+        step(0) {
+            check(screen!!.editor.status.moved(insertOf().id) == 0L, "paused, nothing moves (${screen!!.editor.status.moved(insertOf().id)})")
+            screenshot("20_paused")
+            inFrame { screen!!.editor.stepGraph() }
+        }
+        awaitUntil("a step moves one batch", 100) {
+            val status = screen!!.editor.status
+            status.moved(insertOf().id) > 0 || status.moved(tile.graph.nodes.filterIsInstance<ExtractNode>().first().id) > 0
+        }
+        step(5) {
+            inFrame {
+                screen!!.editor.togglePause()
+                screen!!.editor.toggleDisabled(listOf(compare))
+                compare.note = "Checks the chest every second"
+                screen!!.editor.pushUpdate()
+            }
+        }
+        step(10) {
+            val onServer = onServer { level ->
+                val node = (level.getBlockEntity(tile.blockPos) as ControllerBlockEntity).graph.findByNodeId(compare.id)
+                Triple(node?.disabled, node?.note, (level.getBlockEntity(tile.blockPos) as ControllerBlockEntity).graph.paused)
+            }.get()
+            check(onServer.first == true && onServer.second == "Checks the chest every second", "switched off with a note on the server ($onServer)")
+            check(onServer.third == false, "running again after the pause")
+            screenshot("21_disabled_note")
+            // search: by the block, by the note
+            val search = org.cloudea.wirelesslogistics.client.editor.GraphSearch(screen!!.editor) { tile.graph }
+            val chests = search.find("chest")
+            // the Compare's note says "chest" too
+            check(chests.count { it.node is BlockNode } >= 2 && chests.size == chests.count { it.node is BlockNode } + 1, "searching 'chest' finds the Block Links and the note (${chests.map { it.node.name }})")
+            check(search.find("every second").map { it.node.id } == listOf(compare.id), "the note is found")
+            val pos = sourceChest()
+            check(search.find("${pos.x} ${pos.y} ${pos.z}").any { (it.node as? BlockNode)?.Position?.value == pos }, "coordinates are found")
+            screen!!.window.search.type("chest")
+            screen!!.editor.searchRequested = true
+        }
+        step(5) { Input.key(GLFW.GLFW_KEY_DOWN) }
+        step(5) {
+            check(screen!!.window.search.current == 1, "the down arrow moves the highlight (${screen!!.window.search.current})")
+            screenshot("22_find")
+            Input.key(GLFW.GLFW_KEY_ENTER)
+        }
+        step(5) {
+            check(!ImGui.isPopupOpen("", imgui.flag.ImGuiPopupFlags.AnyPopupId), "Enter goes to the highlighted node and closes the list")
+            screen!!.editor.searchRequested = true
+        }
+        step(5) { Input.key(GLFW.GLFW_KEY_ESCAPE) }
+        step(0) { check(!ImGui.isPopupOpen("", imgui.flag.ImGuiPopupFlags.AnyPopupId), "Escape closes the search") }
+        // align the Block Links on their left edges, then take it back
+        step(5) { inFrame {
+            screen!!.editor.align(org.cloudea.wirelesslogistics.client.editor.GraphEditor.Align.LEFT,
+                tile.graph.nodes.filterIsInstance<BlockNode>().map { it.id })
+        } }
+        step(5) { inFrame {
+            val xs = tile.graph.nodes.filterIsInstance<BlockNode>().map { ImNodes.getNodeGridSpacePosX(it.id) }
+            check(xs.distinct().size == 1, "aligned on the left edge ($xs)")
+            screen!!.editor.undo()
+        } }
+        // a template of the Compare node: in the palette, pasted with its note
+        step(5) { inFrame {
+            val text = screen!!.editor.encodeNodes(listOf(compare.id))
+            check(text != null && org.cloudea.wirelesslogistics.client.editor.GraphTemplates.save("autotest", text), "the template is saved")
+            org.cloudea.wirelesslogistics.client.editor.GraphTemplates.changed()
+        } }
+        step(5) {
+            check("autotest" in org.cloudea.wirelesslogistics.client.editor.GraphTemplates.listCached(), "the template is listed")
+            screenshot("23_templates")
+            inFrame { screen!!.editor.paste(org.cloudea.wirelesslogistics.client.editor.GraphTemplates.read("autotest")) }
+        }
+        step(5) {
+            val compares = tile.graph.nodes.filterIsInstance<org.cloudea.wirelesslogistics.graph.node.logic.CompareNode>()
+            check(compares.size == 2 && compares.all { it.note == "Checks the chest every second" }, "the template pastes the node with its note (${compares.size})")
+            org.cloudea.wirelesslogistics.client.editor.GraphTemplates.delete("autotest")
+            org.cloudea.wirelesslogistics.client.editor.GraphTemplates.changed()
+            inFrame {
+                compares.forEach { tile.graph.removeNode(it.id) }
+                screen!!.editor.pushUpdate()
+            }
+        }
+
+        // 8u. Picking blocks in the world: two new chests, picked one after the other, become two Block Links
+        val extraChests = listOf(chestPos.west(2), chestPos.west(3))
+        var nodesBefore = 0
+        step(5) {
+            onServer { level -> extraChests.forEach { level.setBlockAndUpdate(it, Blocks.CHEST.defaultBlockState()) } }
+            nodesBefore = tile.graph.nodes.size
+            inFrame { screen!!.window.pickBlocks() }
+        }
+        step(10) {
+            check(mc.screen == null, "picking blocks closes the editor")
+            BlockSelection.testShift = false
+            BlockSelection.testCtrl = false
+            for (pos in extraChests) {
+                mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos))
+                mc.gameMode!!.startDestroyBlock(pos, net.minecraft.core.Direction.UP)
+                mc.gameMode!!.stopDestroyBlock()
+            }
+        }
+        step(10) {
+            check(BlockSelection.picked == extraChests.toSet(), "both chests are picked (${BlockSelection.picked})")
+            screenshot("24_pick_blocks")
+            BlockSelection.finish(onBlock = false)
+            BlockSelection.testShift = null
+            BlockSelection.testCtrl = null
+        }
+        awaitUntil("the editor shows the new Block Links", 200) { screen != null && tile.graph.nodes.size == nodesBefore + 2 }
+        step(10) {
+            val chests = onServer { level -> extraChests.map { level.getBlockState(it).block.descriptionId } }.get()
+            check(chests.all { it == "block.minecraft.chest" }, "picking does not break the blocks ($chests)")
+            val links = tile.graph.nodes.filterIsInstance<BlockNode>().filter { it.Position.value in extraChests }
+            check(links.size == 2, "a Block Link for each picked chest (${links.size})")
+            inFrame {
+                val others = tile.graph.nodes.filter { it !in links }
+                val right = others.maxOf { ImNodes.getNodeScreenSpacePosX(it.id) }
+                check(links.all { ImNodes.getNodeScreenSpacePosX(it.id) > right }, "the new nodes are put right of the others")
+                val editor = screen!!.editor
+                val visible = links.all { ImNodes.getNodeScreenSpacePosX(it.id) in editor.canvasX..editor.canvasX + editor.canvasWidth }
+                check(visible, "the view goes to the new nodes (${links.map { ImNodes.getNodeScreenSpacePosX(it.id) to ImNodes.getNodeScreenSpacePosY(it.id) }}, canvas ${editor.canvasX}..${editor.canvasX + editor.canvasWidth})")
+            }
+        }
+        step(5) { screenshot("25_picked_links") }
+        step(5) {
+            val links = tile.graph.nodes.filterIsInstance<BlockNode>().filter { it.Position.value in extraChests }
+            inFrame {
+                // the view went to the new nodes, the tests below expect the start view
+                screen!!.editor.resetView()
+                links.forEach { tile.graph.removeNode(it.id) }
+                screen!!.editor.pushUpdate()
+            }
+            onServer { level -> extraChests.forEach { level.removeBlock(it, false) } }
+        }
+
         // the guide button of the toolbar: the editor gives way to GuideME's screen, and comes back afterwards
         if (org.cloudea.wirelesslogistics.integration.guideme.GuideCompat.isLoaded) {
             step(5) { inFrame { org.cloudea.wirelesslogistics.integration.guideme.GuideCompat.open() } }
@@ -604,6 +756,44 @@ object ClientAutoTest {
             GLFW.glfwSetWindowSize(mc.window.window, 1600, 900)
         }
         step(20) { check(!screen!!.window.compact, "a big window docks the panels again") }
+        // 8t. Ctrl + click adds a node to the selection and takes it out again, a plain click starts anew.
+        // The mouse goes over the node a few frames before the click, as a real one does.
+        val tickOf = { tile.graph.nodes.filterIsInstance<TickNode>().first() }
+        val extractOf = { tile.graph.nodes.filterIsInstance<ExtractNode>().first() }
+        var placesBefore = emptyList<Pair<Float, Float>>()
+        fun clickTitle(node: () -> org.cloudea.wirelesslogistics.graph.node.Node, ctrl: Boolean) {
+            var x = 0f
+            var y = 0f
+            step(3) { inFrame { val r = nodeRect(node().id); x = r[0] + 40f; y = r[1] + 8f; Input.moveTo(x, y) } }
+            step(5) { Input.ctrl = ctrl; Input.click(GLFW.GLFW_MOUSE_BUTTON_LEFT, x, y) }
+            step(0) { Input.ctrl = false }
+        }
+        step(5) { inFrame { ImNodes.clearNodeSelection(); screen!!.editor.clearPicked() } }
+        step(5) { inFrame { placesBefore = tile.graph.nodes.map { ImNodes.getNodeGridSpacePosX(it.id) to ImNodes.getNodeGridSpacePosY(it.id) } } }
+        clickTitle(tickOf, false)
+        clickTitle(extractOf, true)
+        clickTitle(insertOf, true)
+        step(0) {
+            val selected = screen!!.editor.selectedNodes.toSet()
+            check(selected == setOf(tickOf().id, extractOf().id, insertOf().id), "Ctrl + click selects several nodes ($selected)")
+            inFrame {
+                val after = tile.graph.nodes.map { ImNodes.getNodeGridSpacePosX(it.id) to ImNodes.getNodeGridSpacePosY(it.id) }
+                check(after == placesBefore, "clicks move nothing ($placesBefore -> $after)")
+            }
+            screenshot("26_ctrl_select")
+        }
+        clickTitle(extractOf, true)
+        step(0) {
+            val selected = screen!!.editor.selectedNodes.toSet()
+            check(selected == setOf(tickOf().id, insertOf().id), "Ctrl + click again takes it out ($selected)")
+        }
+        clickTitle(extractOf, false)
+        step(0) {
+            val selected = screen!!.editor.selectedNodes.toSet()
+            check(selected == setOf(extractOf().id), "a plain click selects only that node ($selected)")
+        }
+        step(5) { inFrame { screen!!.editor.clearPicked(); ImNodes.clearNodeSelection() } }
+
         // 8a. Shift + drag snaps a node to the grid
         var dragged = -1
         var fromX = 0f

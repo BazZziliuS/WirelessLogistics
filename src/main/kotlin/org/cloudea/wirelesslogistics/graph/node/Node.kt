@@ -20,6 +20,18 @@ abstract class Node(val name: String) : Serial {
     var id: Int = -1
         internal set
 
+    /**
+     * Switched off in the editor without deleting it: it does nothing, the events that reach it go on through its
+     * event outputs, a filter lets everything through, a Tick does not fire.
+     */
+    var disabled = false
+
+    /** A note the player wrote on the node, shown when the mouse is over it **/
+    var note = ""
+        set(value) {
+            field = value.take(MAX_NOTE)
+        }
+
 
     @Suppress("UNCHECKED_CAST")
     protected fun <T : Pin> output(
@@ -61,6 +73,8 @@ abstract class Node(val name: String) : Serial {
     override fun serializeNBT(registries: HolderLookup.Provider): CompoundTag =
         with(super.serializeNBT(registries)) {
             putInt("nodeId", this@Node.id)
+            if (disabled) putBoolean("disabled", true)
+            if (note.isNotEmpty()) putString("note", note)
             this
         }
 
@@ -68,6 +82,8 @@ abstract class Node(val name: String) : Serial {
         super.deserializeNBT(registries, nbt)
         with(nbt) {
             this@Node.id = getInt("nodeId")
+            disabled = getBoolean("disabled")
+            note = getString("note")
         }
     }
 
@@ -96,4 +112,9 @@ abstract class Node(val name: String) : Serial {
     open fun onLink(from: Pin, to: Pin) = Unit
 
 
+
+    companion object {
+        /** The longest note a node keeps **/
+        const val MAX_NOTE = 512
+    }
 }

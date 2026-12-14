@@ -32,6 +32,9 @@ of the selected node on the right, the toolbar on top and a status bar at the bo
 | Ctrl+C / Ctrl+V | Copy the selection (the whole graph if nothing is selected) / paste it |
 | Shift + drag a node | Snap it to the grid |
 | F | Go to the selected node |
+| Ctrl+click | Add a node to the selection, or take it out |
+| Ctrl+F | Find in the graph: names, blocks, coordinates, values, notes |
+| M | Switch the selected nodes off / on |
 | Home | Reset the view |
 | Mouse wheel, Ctrl + / Ctrl - | Zoom |
 | Ctrl+0 | Zoom to 100% |
@@ -53,6 +56,31 @@ While the editor is open the controller reports once a second what its graph doe
   recolour or delete it.
 
 Nothing of this costs the server anything while nobody has the editor open.
+
+## Working with the graph
+
+- **Live values**: the mouse over a value output (or a linked input) shows what it holds on the server right now,
+  the properties panel shows the readings of the selected node live and, under *Last minute*, what it moved each
+  second.
+- **Pause and step**: the pause button stops the Tick nodes of the graph, the step button next to it fires each
+  of them once. Watch a filter decide item by item. Pausing is no change of the graph: Ctrl+Z leaves it alone.
+- **Switch off** (M, right click menu or the properties panel): the node stays with its links and settings but does
+  nothing. Events go on through it, a switched off filter lets everything through, a switched off Tick does not
+  fire. It is drawn grey.
+- **Notes**: the properties panel of a node has a note field. A node with a note has a yellow sheet on its corner,
+  the note shows when the mouse is over the node.
+- **Find** (Ctrl+F or the magnifier): every word must match a node's name, the block it links, its coordinates,
+  a value (`minecraft:coal` in a filter) or its note. The matches drop down under the field: a click, or the arrows and Enter, go to the node.
+- **Several nodes at once**: select nodes of one type and their settings in the properties panel change all of
+  them. *Align* lines the selection up by an edge or its centre, or spreads it evenly.
+- **Templates**: *Save as template* (right click menu or properties panel) keeps the nodes, with their links between
+  them, under *My templates* in the palette. Click to add, drag to drop it somewhere, right click to delete. They
+  are files in `config/wirelesslogistics/templates`.
+- **Picking several blocks**: when you pick the block of a Block Link, **Shift + left click** collects more blocks
+  and **Ctrl + left click** two corners collects every block with contents between them: each one gets its own
+  Block Link. The toolbar's marker button, or **Ctrl + right click** on the controller without opening the
+  editor, picks blocks this way from the start: every click adds or removes a block, a click into the air or on
+  the controller adds the Block Links.
 
 ## Graph analysis
 

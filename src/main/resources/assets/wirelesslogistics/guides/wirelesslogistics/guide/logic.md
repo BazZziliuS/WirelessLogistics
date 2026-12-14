@@ -14,6 +14,10 @@ navigation:
   next event: link *a* to the node's own result and `a + 10` grows on every event.
 * **Redstone** reads the signal at a position.
 * **Redstone Output** makes the controller emit a signal (0-15).
+* **Notify** tells the controller's owner something, also with the editor closed: in the chat, above the hotbar
+  or as a title. By default only when *condition* becomes true (the chest is full, the reactor takes damage),
+  *every event* sends it on each event; at most once a second either way. `{value}` in the text is replaced by
+  *value*: Sensor → Compare (*value* ≥ 1700) → *result* into *condition*, *value* into *value*.
 * **Time & Weather** (World) reads the controller's dimension on every event: the time of day in ticks (0 sunrise,
   6000 noon, 12000 sunset, 18000 midnight), *is day*, the day number, *rain*, *thunder* and the moon phase (0 full
   moon .. 7). Link *time* to Compare to work only at night: Compare (*time* ≥ 13000).

@@ -21,14 +21,14 @@ object ControllerTicker : BlockEntityTicker<ControllerBlockEntity> {
         // spread over the second, not every controller in the same tick
         if ((level.gameTime + pos.asLong()) % 20L == 0L) tile.sendStatus()
         // most controllers wait for their next event, keep that path free of work
-        if (heads.isEmpty() || !tile.active) return
+        if (heads.isEmpty() || !tile.active || graph.paused) return
 
         graph.beginTick()
         val minRate = ServerConfig.minTickInterval
         var powered: Boolean? = null
         var fired = false
         for (node in heads) {
-            if (node.Enabled(true) == false) continue
+            if (node.disabled || node.Enabled(true) == false) continue
             val mode = node.Redstone.choice
             if (mode != TickNode.IGNORED) {
                 val signal = powered ?: tile.powered.also { powered = it }
@@ -47,6 +47,26 @@ object ControllerTicker : BlockEntityTicker<ControllerBlockEntity> {
         }
         // buffers changed: make sure the chunk is saved, without the neighbour updates of setChanged()
         if (fired) level.blockEntityChanged(pos)
+    }
+
+    /**
+     * The editor's "step" of a paused graph: every Tick node that is on fires once, whatever its rate and the
+     * redstone. Returns how many fired.
+     */
+    fun step(tile: ControllerBlockEntity): Int {
+        val level = tile.level ?: return 0
+        if (level.isClientSide) return 0
+        val graph = tile.graph
+        graph.beginTick()
+        var fired = 0
+        for (node in graph.heads.toList()) {
+            if (node.disabled || node.Enabled(true) == false) continue
+            node.currentTick = 0
+            fire(tile, node)
+            fired++
+        }
+        if (fired > 0) level.blockEntityChanged(tile.blockPos)
+        return fired
     }
 
     private fun fire(tile: ControllerBlockEntity, node: TickNode): Boolean {

@@ -29,5 +29,9 @@ internal class SelectionRenderer {
         const val OUTLINE = 0xFFFFFF
         /** Something out of reach **/
         const val ERROR = 0xFF5555
+        /** Blocks collected for new Block Links **/
+        const val PICKED = 0x5FD068
+        /** The first corner of an area **/
+        const val CORNER = 0xF5B342
     }
 }
