@@ -36,7 +36,7 @@ object Theme {
         "world" to 0x5FB865,
         "items" to 0x548AF7,
         "fluids" to 0x3FA9D9,
-        "chemicals" to 0x7CC47A,
+        "mekanism" to 0x4FC3E8,
         "logic" to 0xE06C6C,
         "me" to 0x8C7CE0,
         "rs" to 0x4FA3A0,

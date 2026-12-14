@@ -76,12 +76,15 @@ object Icons {
     const val SUN = "\uF185"
     const val POWER_OFF = "\uF011"
     const val FOLDER_OPEN = "\uF07C"
+    const val FIRE = "\uF06D"
+    const val MAGIC = "\uF0D0"
+    const val ARROW_RIGHT = "\uF061"
 
     fun category(category: String): String = when (category) {
         "world" -> GLOBE
         "items" -> CUBES
         "fluids" -> TINT
-        "chemicals" -> FLASK
+        "mekanism" -> FLASK
         "logic" -> MICROCHIP
         "me" -> DATABASE
         "rs" -> SERVER

@@ -65,6 +65,20 @@ Draconic energy (OP) is a long: an energy core holds far more than an int of FE.
 Shut a reactor down before its field gets low: Tick → Reactor → Compare (*field* < 30) → *true* → Reactor Control
 (*Shut down*).
 
+## Mekanism Generators
+
+The *Mekanism* category (next to the chemical nodes) adds two nodes for the **fission reactor**. Link a casing, a port or the logic adapter of
+a formed reactor.
+
+* **Fission Reactor**: what the reactor shows: state (*invalid*, *inactive*, *active*, *disabled* by the meltdown
+  protection), temperature in K, damage %, the burn rate, its limit and the most it can burn, fuel, coolant,
+  heated coolant and waste in %.
+* **Fission Control**: *SCRAM*, *Activate*, or *Set burn rate* from *rate in* (kept between 0 and the maximum).
+  A reactor disabled by the meltdown protection cannot be activated.
+
+SCRAM before it is too late: Tick → Fission Reactor → Compare (*damage* > 0, or *waste* > 90) → *true* →
+Fission Control (*SCRAM*).
+
 ## CC: Tweaked
 
 A computer next to the controller (or on a wired modem) sees it as `peripheral.find("wireless_logistics")`:

@@ -60,9 +60,15 @@ object ModNodes {
     val EXTRACT_POWER = register("power") { ExtractPowerNode() }
     val INSERT_POWER = register("power") { InsertPowerNode() }
 
-    // Mekanism chemicals, only when Mekanism is installed. The lambdas keep its classes from loading otherwise.
-    val EXTRACT_CHEMICAL: NodeType<Node>? = if (MekanismCompat.isLoaded) register("chemicals") { ChemicalNodeFactories.extract() } else null
-    val INSERT_CHEMICAL: NodeType<Node>? = if (MekanismCompat.isLoaded) register("chemicals") { ChemicalNodeFactories.insert() } else null
+    // Mekanism: chemicals (with Mekanism), fission reactors (with Mekanism Generators), in one category. The lambdas keep its classes from loading otherwise.
+    val EXTRACT_CHEMICAL: NodeType<Node>? = if (MekanismCompat.isLoaded) register("mekanism") { ChemicalNodeFactories.extract() } else null
+    val INSERT_CHEMICAL: NodeType<Node>? = if (MekanismCompat.isLoaded) register("mekanism") { ChemicalNodeFactories.insert() } else null
+
+    // Mekanism Generators fission reactors, only when Mekanism Generators is installed
+    val FISSION_REACTOR: NodeType<Node>? = if (org.cloudea.wirelesslogistics.integration.mekanism.MekanismGeneratorsCompat.isLoaded)
+        register("mekanism") { org.cloudea.wirelesslogistics.integration.mekanism.FissionNodeFactories.reactor() } else null
+    val FISSION_CONTROL: NodeType<Node>? = if (org.cloudea.wirelesslogistics.integration.mekanism.MekanismGeneratorsCompat.isLoaded)
+        register("mekanism") { org.cloudea.wirelesslogistics.integration.mekanism.FissionNodeFactories.control() } else null
 
     // AE2 networks, only when AE2 is installed
     val ME_COUNT: NodeType<Node>? = if (AE2Compat.isLoaded) register("me") { MeNodeFactories.count() } else null

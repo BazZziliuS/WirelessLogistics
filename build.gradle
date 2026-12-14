@@ -227,6 +227,8 @@ dependencies {
     // Optional integrations: compiled against and present in the dev runs, but not required by the mod
     // (see the "optional" dependencies in neoforge.mods.toml). Mekanism adds chemical nodes, GuideME the guide book.
     implementation "curse.maven:mekanism-268560:7904058"
+    // Mekanism Generators: fission reactor nodes
+    implementation "curse.maven:mekanism-generators-268566:7904061"
     implementation "curse.maven:guideme-1173950:9366366"
     // AE2: ME network nodes (count, extract, insert, autocraft)
     implementation "org.appliedenergistics:appliedenergistics2:19.2.18"

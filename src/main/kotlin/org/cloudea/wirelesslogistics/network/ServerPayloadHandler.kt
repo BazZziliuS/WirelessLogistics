@@ -75,6 +75,20 @@ object ServerPayloadHandler {
         context.reply(org.cloudea.wirelesslogistics.network.packet.MeContentsPacket(packet.nodeId, entries != null, entries.orEmpty()))
     }
 
+    private val lastBlockRequest = java.util.WeakHashMap<ServerPlayer, Long>()
+
+    /** What the blocks linked to a node hold, for the item search: once a second at most per player **/
+    fun handleBlockContentsRequest(packet: org.cloudea.wirelesslogistics.network.packet.BlockContentsRequestPacket, context: IPayloadContext) {
+        val player = context.player() as? ServerPlayer ?: return
+        val (level, entity) = findEditable(player, packet.dimension, packet.pos) ?: return
+        val now = level.gameTime
+        if (now - (lastBlockRequest[player] ?: Long.MIN_VALUE / 2) < 20) return
+        lastBlockRequest[player] = now
+        val node = entity.graph.findByNodeId(packet.nodeId) ?: return
+        context.reply(org.cloudea.wirelesslogistics.network.packet.BlockContentsPacket(packet.nodeId,
+            org.cloudea.wirelesslogistics.graph.BlockContents.of(node)))
+    }
+
     fun handleEditorClosed(packet: EditorClosedPacket, context: IPayloadContext) {
         val player = context.player() as? ServerPlayer ?: return
         EditorSessions.closed(player, GlobalPos.of(packet.dimension, packet.pos))

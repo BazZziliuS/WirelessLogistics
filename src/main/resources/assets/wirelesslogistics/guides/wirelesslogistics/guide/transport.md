@@ -33,7 +33,13 @@ ingredients. Machines of other mods follow their own side settings (Mekanism: se
   The search button next to its pattern lists every item (or, matching tags, every tag): pick one instead of typing.
   **Item with data (NBT)** matches an item with its data, written like in `/give`:
   `minecraft:diamond_sword[minecraft:custom_name='"Excalibur"']`. Only the data listed has to match. The search
-  lists the items of your inventory that carry data first, written out with it. The field shows the item's picture.
+  writes the items of your inventory out with their data. The field shows the item's picture.
+
+  The search lists first what is at hand: the items of your inventory and of the blocks linked to the filter's
+  chain (the chest an Extract node takes from, for example), then everything else. Matching tags, it lists the tags
+  of these items first. Type a piece of the name (in the language of the game) or of the id; a tag is also found by
+  the names of its items, so *coal* finds `#minecraft:coals`. `@mekanism` keeps the items of a mod, `#c:ingots` the
+  items of a tag, and words combine: `@minecraft #logs birch`.
 
 ![Item search](item_search.png)
 * **Buffer** stores items and energy between an extract and an insert.

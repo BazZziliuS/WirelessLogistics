@@ -33,6 +33,13 @@ description='''${mod_description}'''
     versionRange="[10.7,)"
     ordering="NONE"
     side="BOTH"
+# Fission reactor nodes
+[[dependencies.${mod_id}]]
+    modId="mekanismgenerators"
+    type="optional"
+    versionRange="[10.7,)"
+    ordering="NONE"
+    side="BOTH"
 # Energy core nodes (OP)
 [[dependencies.${mod_id}]]
     modId="draconicevolution"

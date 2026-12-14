@@ -35,6 +35,11 @@ object ClientPayloadHandler {
         org.cloudea.wirelesslogistics.client.editor.ItemPicker.receive(packet)
     }
 
+    /** What the blocks linked to a node hold, for the item search **/
+    fun handleBlockContents(packet: org.cloudea.wirelesslogistics.network.packet.BlockContentsPacket, context: IPayloadContext) {
+        org.cloudea.wirelesslogistics.client.editor.ItemPicker.receive(packet)
+    }
+
     /** A note from the server, shown in the open editor's status bar or else in the chat **/
     fun handleEditorMessage(packet: EditorMessagePacket, context: IPayloadContext) {
         val minecraft = Minecraft.getInstance()

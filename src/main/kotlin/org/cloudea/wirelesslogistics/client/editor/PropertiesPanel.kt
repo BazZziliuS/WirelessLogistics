@@ -175,15 +175,28 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
         ImGui.dummy(0f, 4.dp)
     }
 
-    /** Focus, duplicate, delete; true when the node was deleted **/
+    private val textSize = imgui.ImVec2()
+
+    /** Puts the next button beside the last one when it fits in the panel, else on the next line **/
+    private fun sameLineIfFits(label: String) {
+        val spacing = ImGui.getStyle().itemSpacingX
+        ImGui.calcTextSize(textSize, label)
+        val width = textSize.x + ImGui.getStyle().framePaddingX * 2f
+        val right = ImGui.getWindowPosX() + ImGui.getWindowContentRegionMaxX()
+        if (ImGui.getItemRectMaxX() + spacing + width <= right) ImGui.sameLine()
+    }
+
+    /** Focus, duplicate, delete; true when the node was deleted. A narrow panel puts them on several lines **/
     private fun actions(node: Node): Boolean {
-        if (ImGui.button("${Icons.CROSSHAIRS} ${EditorLang.text("focus")}")) ImNodes.editorMoveToNode(node.id)
-        ImGui.sameLine()
-        if (ImGui.button("${Icons.CLONE} ${EditorLang.text("duplicate")}")) editor.duplicate(listOf(node))
+        if (ImGui.button("${Icons.CROSSHAIRS} ${EditorLang.text("focus")}")) editor.centerOn(node.id)
+        val duplicate = "${Icons.CLONE} ${EditorLang.text("duplicate")}"
+        sameLineIfFits(duplicate)
+        if (ImGui.button(duplicate)) editor.duplicate(listOf(node))
         if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("duplicate.hint"))
-        ImGui.sameLine()
+        val deleteLabel = "${Icons.TRASH} ${EditorLang.text("delete_node")}"
+        sameLineIfFits(deleteLabel)
         ImGui.pushStyleColor(ImGuiCol.Text, Theme.rgba(Theme.ERROR))
-        val delete = ImGui.button("${Icons.TRASH} ${EditorLang.text("delete_node")}")
+        val delete = ImGui.button(deleteLabel)
         ImGui.popStyleColor()
         if (delete) {
             graph.removeNode(node.id)
@@ -261,7 +274,7 @@ class PropertiesPanel(private val graph: Graph, private val editor: GraphEditor)
             ImGui.popStyleColor()
             ImGui.sameLine()
             if (ImGui.selectable("${NodeStyle.icon(target)} ${EditorLang.node(target.name)} · ${EditorLang.pin(other.name)}##${pin.id}_${other.id}")) {
-                ImNodes.editorMoveToNode(target.id)
+                editor.centerOn(target.id)
             }
             if (ImGui.isItemHovered()) ImGui.setTooltip(EditorLang.text("properties.go_to"))
         }

@@ -54,6 +54,23 @@ While the editor is open the controller reports once a second what its graph doe
 
 Nothing of this costs the server anything while nobody has the editor open.
 
+## Graph analysis
+
+The wand button of the toolbar looks at the graph for what can be done with less work for the server or fewer
+nodes, and shows the work a second (events and block accesses) now and after the changes you tick:
+
+* **Fewer, bigger transfers**: a Tick that fires often moving a few items each time fires less often with higher
+  rates, the same items a second in stacks. Nothing waits longer than a second.
+* **One chain instead of several**: chains Tick → Extract → Insert that only differ by the block they take from
+  become one Extract taking from all these blocks.
+* **Duplicates**: Block Links on the same block and side, Tick nodes with the same settings: one stays.
+* **Nodes that do nothing**: no links, a Tick that fires nothing, an Extract or Insert without its buffer.
+* **Too fast**: a Tick below the server's minimum, logic polled many times a second.
+* **Tidy up**: arrange the nodes and frame the separate parts of the graph, named after their blocks.
+
+Changes marked with a warning move items at other moments: look at them before you apply them. Everything you
+apply is one change, Ctrl+Z takes it back.
+
 ## Copy, save and load
 
 **Ctrl+C** copies the selected nodes with their settings and the links between them, or the whole graph when

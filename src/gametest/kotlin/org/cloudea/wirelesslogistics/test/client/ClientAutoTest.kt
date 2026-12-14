@@ -316,9 +316,13 @@ object ClientAutoTest {
         }
         step(20) {
             mc.player!!.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(chestPos))
-            BlockSelection.finish()
+            // a real left click in creative mode: it picks the block, and must not break it
+            check(mc.player!!.isCreative, "the autotest plays in creative mode")
+            mc.gameMode!!.startDestroyBlock(chestPos, net.minecraft.core.Direction.UP)
         }
         step(5) {
+            val chest = onServer { level -> level.getBlockState(chestPos).block.descriptionId }.get()
+            check(chest == "block.minecraft.chest", "a left click in creative picks the block without breaking it ($chest)")
             check(screen != null, "finishing the selection reopens the editor")
             val selected = tile.graph.findByNodeId(blockNode.id) as? BlockNode
             check(selected?.Position?.value == chestPos, "block link points at the chest (${selected?.Position?.value} vs $chestPos)")
@@ -432,6 +436,19 @@ object ClientAutoTest {
             screenshot("09_activity")
         }
 
+        // 8x. Going to a node puts it in the middle of the canvas
+        step(5) { inFrame { screen!!.editor.centerOn(extractNode.id) } }
+        step(5) { inFrame {
+            val editor = screen!!.editor
+            val cx = ImNodes.getNodeScreenSpacePosX(extractNode.id) + ImNodes.getNodeDimensionsX(extractNode.id) / 2f
+            val cy = ImNodes.getNodeScreenSpacePosY(extractNode.id) + ImNodes.getNodeDimensionsY(extractNode.id) / 2f
+            val dx = cx - (editor.canvasX + editor.canvasWidth / 2f)
+            val dy = cy - (editor.canvasY + editor.canvasHeight / 2f)
+            check(kotlin.math.abs(dx) < 2f && kotlin.math.abs(dy) < 2f, "going to a node centres it ($dx, $dy)")
+            screenshot("08e_centered")
+            screen!!.editor.resetView()
+        } }
+
         // 8y. A comment frame around the graph: drawn behind the nodes, its title moves it with the nodes inside
         lateinit var frame: org.cloudea.wirelesslogistics.graph.GraphFrame
         var frameX = 0f
@@ -495,6 +512,46 @@ object ClientAutoTest {
                 tile.graph.frames.clear()
                 screen!!.editor.pushUpdate()
             }
+        }
+
+        // 8w. The analysis: a messy copy of the graph is cleaned up in one change, Ctrl+Z brings the mess back
+        var cleanNodes = 0
+        step(5) { inFrame {
+            cleanNodes = tile.graph.nodes.size
+            val source = tile.graph.nodes.filterIsInstance<BlockNode>().first()
+            add(TickNode(), 0.7f, 0.7f)
+            add(org.cloudea.wirelesslogistics.graph.node.logic.CompareNode(), 0.8f, 0.7f)
+            val twin = add(BlockNode(), 0.6f, 0.8f)
+            twin.Position.value = source.Position.value
+            twin.Face.value = source.Face.value
+            tile.graph.link(tile.graph.nodes.filterIsInstance<ExtractNode>().first().InputBlock, twin.Link)
+            screen!!.editor.pushUpdate()
+            screen!!.window.openOptimizer()
+        } }
+        step(10) {
+            val kinds = screen!!.editor.optimizer.found.map { it.kind }
+            check(org.cloudea.wirelesslogistics.graph.optimize.GraphOptimizer.Kind.UNUSED in kinds &&
+                org.cloudea.wirelesslogistics.graph.optimize.GraphOptimizer.Kind.DUPLICATE_BLOCKS in kinds, "the analysis finds the mess ($kinds)")
+            screenshot("19_optimize")
+            inFrame { screen!!.editor.optimizer.applyChecked() }
+        }
+        step(10) {
+            check(tile.graph.nodes.size == cleanNodes, "applying it removes the extra nodes (${tile.graph.nodes.size} vs $cleanNodes)")
+            Input.key(GLFW.GLFW_KEY_ESCAPE)
+        }
+        step(5) {
+            Input.ctrl = true
+            Input.key(GLFW.GLFW_KEY_Z)
+        }
+        step(10) {
+            Input.ctrl = false
+            check(tile.graph.nodes.size == cleanNodes + 3, "Ctrl+Z brings it back in one step (${tile.graph.nodes.size})")
+            Input.ctrl = true
+            Input.key(GLFW.GLFW_KEY_Y)
+        }
+        step(10) {
+            Input.ctrl = false
+            check(tile.graph.nodes.size == cleanNodes, "Ctrl+Y cleans it up again (${tile.graph.nodes.size})")
         }
 
         // the guide button of the toolbar: the editor gives way to GuideME's screen, and comes back afterwards
@@ -737,9 +794,59 @@ object ClientAutoTest {
         })
         pick("minecraft:iron_ingot", FilterNode.ITEM, { it == "minecraft:iron_ingot" })
         pick("ingots/iron", FilterNode.TAG, { it.startsWith("#") && it.endsWith("ingots/iron") })
+        // the best fit first: "coal" is the tag of coals, not of charcoal dust; the name of an item finds its tags
+        pick("coal", FilterNode.TAG, { it == "#minecraft:coals" })
+        step(1) {
+            val byName = ItemPicker.search(ItemPicker.Kind.ITEM_TAG, "charcoal")
+            check("#minecraft:coals" in byName, "an item's name finds the tags it is in (${byName.take(5)})")
+        }
         // nothing found: Enter keeps the pattern as it was (the tag picked just before)
-        pick("zzzz no such item", FilterNode.TAG, { it.startsWith("#") && it.endsWith("ingots/iron") })
+        pick("zzzz no such item", FilterNode.TAG, { it == "#minecraft:coals" })
         step(5) { Input.key(GLFW.GLFW_KEY_ESCAPE) }
+
+        // what is at hand comes first: the player's inventory and the blocks linked to the filter
+        step(5) {
+            onServer { level ->
+                val chest = level.getBlockEntity(sourceChest()) as net.minecraft.world.level.block.entity.ChestBlockEntity
+                chest.setItem(5, net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.APPLE, 7))
+                level.server.playerList.players.first().inventory.add(net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLDEN_CARROT, 3))
+            }
+            inFrame {
+                val block = add(BlockNode(), 0.1f, 0.5f)
+                block.Position.value = sourceChest()
+                val extract = add(ExtractNode(), 0.3f, 0.5f)
+                tile.graph.link(extract.InputBlock, block.Link)
+                tile.graph.link(filter.FilterIn, extract.Filter)
+                screen!!.editor.pushUpdate()
+                filter.Match.value = FilterNode.MATCH_MODES.indexOf(FilterNode.ID)
+            }
+        }
+        step(10) { inFrame { ItemPicker.openQuery = ""; ItemPicker.openRequest = filter.NameRegex.id } }
+        step(30) {
+            val answer = ItemPicker.blocksAnswer(filter.id)
+            check(answer?.entries?.any { it.stack.item == net.minecraft.world.item.Items.APPLE && it.count == 7 } == true,
+                "the server says what the linked chest holds (${answer?.entries?.map { "${it.stack.item} x${it.count}" }})")
+            val first = ItemPicker.search(ItemPicker.Kind.ITEM_ID, "", filter.id).take(40)
+            check("minecraft:apple" in first && "minecraft:golden_carrot" in first, "items at hand come first (${first.take(8)})")
+            check(ItemPicker.search(ItemPicker.Kind.ITEM_ID, "apple", filter.id).first() == "minecraft:apple", "and win a search")
+            val tagged = ItemPicker.search(ItemPicker.Kind.ITEM_ID, "#minecraft:coals", filter.id)
+            check(tagged.toSet() == setOf("minecraft:coal", "minecraft:charcoal"), "#tag finds the items of a tag ($tagged)")
+            val byMod = ItemPicker.search(ItemPicker.Kind.ITEM_ID, "@minecraft carrot", filter.id)
+            check(byMod.isNotEmpty() && byMod.all { it.startsWith("minecraft:") }, "@mod keeps the items of a mod (${byMod.take(5)})")
+            val tags = ItemPicker.search(ItemPicker.Kind.ITEM_TAG, "", filter.id).take(30)
+            screenshot("item_search_near")
+            log("tags at hand: ${tags.take(10)}")
+        }
+        // the first Escape leaves the search field, the second closes the list
+        step(5) { Input.key(GLFW.GLFW_KEY_ESCAPE) }
+        step(5) { Input.key(GLFW.GLFW_KEY_ESCAPE) }
+        // only the filter again, as the steps below expect
+        step(5) { inFrame {
+            tile.graph.nodes.filter { it.id != filter.id }.map { it.id }.forEach(tile.graph::removeNode)
+            screen!!.editor.pushUpdate()
+        } }
+        // the server's copy of the graph comes back: the click below must not land while the editor takes it in
+        step(20) {}
 
         // 8f'. The sidebar: a selected node shows its card, a duplicate keeps the settings
         step(5) {

@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.5.0] - 2026-12-14
+
+### Added
+
+- Graph analysis (wand button): finds fewer, bigger transfers, chains that can become one, duplicate Block Links
+  and Ticks, nodes that do nothing, Ticks that are too fast, and can arrange and frame the graph. It shows the work
+  a second before and after, applies what you tick as one change (Ctrl+Z takes it back) and marks the changes
+  that move items at other moments.
+- Mekanism Generators fission reactor: **Fission Reactor** reads its state, temperature, damage, burn rate and
+  tanks; **Fission Control** SCRAMs it, activates it or sets its burn rate.
+
+- Item search: what is at hand comes first, the items of your inventory and of the blocks linked to the node
+  (a chest an Extract node takes from), and for a tag filter the tags of these items. `@mod` keeps the items of a
+  mod, `#tag` the items of a tag.
+
+### Changed
+
+- The chemical nodes moved to the new *Mekanism* category, next to the fission reactor nodes.
+- Item search: the best fit comes first (*coal* finds `#minecraft:coals` before `#c:dusts/coal`), and a tag is
+  also found by the names of its items, in the language of the game.
+- Going to a node (F, the properties panel, a problem) puts it in the middle of the canvas, not in its corner.
+- The node buttons of a narrow properties panel go on several lines instead of off its edge, and the panel
+  splitters stop at the widest the panels are drawn.
+
+### Fixed
+
+- Picking a block with a left click in creative mode no longer breaks it.
+
 ## [1.4.1] - 2026-12-14
 
 ### Fixed

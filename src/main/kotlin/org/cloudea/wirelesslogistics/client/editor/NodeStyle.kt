@@ -32,7 +32,8 @@ internal object NodeStyle {
         "energy_core" -> Icons.BATTERY
         "move_op" -> Icons.EXCHANGE
         "reactor" -> Icons.SUN
-        "reactor_control" -> Icons.POWER_OFF
+        "reactor_control", "fission_control" -> Icons.POWER_OFF
+        "fission_reactor" -> Icons.FIRE
         "me_craft", "rs_craft" -> Icons.INDUSTRY
         "computer_event" -> Icons.PAPER_PLANE
         "filter" -> Icons.FILTER

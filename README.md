@@ -87,7 +87,7 @@ The in-game guide has the details: press **G** while looking at the controller, 
 | Items | Extract, Insert (with a limit), Filter (name / ID / tag, whitelist or blacklist) |
 | Fluids | Extract Fluid, Insert Fluid |
 | Power | Extract Power, Insert Power |
-| Chemicals | Extract Chemical, Insert Chemical *(Mekanism)* |
+| Mekanism | Extract Chemical, Insert Chemical *(Mekanism)*; Fission Reactor, Fission Control *(Mekanism Generators)* |
 | ME Network | ME Count, ME Extract, ME Insert, ME Craft *(AE2)* |
 | Refined Storage | RS Count, RS Extract, RS Insert, RS Craft *(Refined Storage 2)* |
 | Create | Kinetics, Set Speed *(Create)* |
@@ -101,6 +101,7 @@ The in-game guide has the details: press **G** while looking at the controller, 
 | Mod | Adds |
 |-----|------|
 | **Mekanism** | Chemical nodes for gases, infusion types, pigments and slurries |
+| **Mekanism Generators** | Fission reactor: read it, SCRAM, activate, set the burn rate |
 | **Applied Energistics 2** | ME network nodes: count by ID or tag, extract, insert, autocraft |
 | **Refined Storage 2** | The same four nodes for an RS network: count, extract, insert, autocraft |
 | **Create** | Kinetics reads the speed, stress and capacity of a kinetic block; Set Speed drives a speed controller or a creative motor |

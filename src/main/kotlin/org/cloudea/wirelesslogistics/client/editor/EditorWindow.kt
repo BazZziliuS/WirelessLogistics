@@ -76,7 +76,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         val propertiesSize = minOf(propertiesWidth.dp, io.displaySizeX * 0.28f)
         if (dockPalette) {
             toolWindow("palette", EditorLang.text("window.palette"), paletteSize, middleHeight) { NodePalette.render(editor) }
-            paletteWidth = splitter("palette_splitter", paletteWidth, middleHeight, grow = 1)
+            paletteWidth = splitter("palette_splitter", paletteWidth, middleHeight, grow = 1, max = io.displaySizeX * 0.22f / 1f.dp)
         }
         val canvasWidth = ImGui.getContentRegionAvailX() - if (dockProperties) propertiesSize + SPLITTER.dp else 0f
         ImGui.pushStyleColor(ImGuiCol.ChildBg, Theme.rgba(Theme.CANVAS))
@@ -88,7 +88,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         ImGui.popStyleColor()
         if (dockProperties) {
             ImGui.sameLine(0f, 0f)
-            propertiesWidth = splitter("properties_splitter", propertiesWidth, middleHeight, grow = -1)
+            propertiesWidth = splitter("properties_splitter", propertiesWidth, middleHeight, grow = -1, max = io.displaySizeX * 0.28f / 1f.dp)
             toolWindow("properties", EditorLang.text("window.properties"), propertiesSize, middleHeight) { properties.render() }
         }
 
@@ -236,6 +236,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         toolButtonSeparator()
         if (toolButton(Icons.OBJECT_GROUP, EditorLang.text("tool.frame"), "Ctrl G", enabled = tile.graph.nodes.isNotEmpty())) editor.createFrame()
         if (toolButton(Icons.SITEMAP, EditorLang.text("tool.arrange"), "Ctrl Alt L", enabled = tile.graph.nodes.isNotEmpty())) editor.arrangeAll()
+        if (toolButton(Icons.MAGIC, EditorLang.text("tool.optimize"), enabled = tile.graph.nodes.isNotEmpty())) openOptimizer()
         if (toolButton(Icons.CROSSHAIRS, EditorLang.text("tool.focus"), "F")) editor.focusSelection()
         if (toolButton(Icons.HOME, EditorLang.text("tool.reset_view"), "Home")) editor.resetView()
         if (toolButton(Icons.MAP, EditorLang.text("tool.minimap"), active = editor.showMiniMap)) editor.showMiniMap = !editor.showMiniMap
@@ -265,6 +266,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
 
         savePopup()
         loadPopup()
+        optimizerPopup()
 
         // panel toggles on the right, like IDEA's tool window buttons
         val icons = listOfNotNull(Icons.BOOK.takeIf { GuideCompat.isLoaded }, Icons.CUBES, Icons.COLUMNS)
@@ -276,6 +278,27 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         if (toolButton(Icons.CUBES, EditorLang.text("tool.palette"), "Alt 1", active = paletteOpen)) togglePalette()
         if (toolButton(Icons.COLUMNS, EditorLang.text("tool.properties"), "Alt 2", active = propertiesOpen)) toggleProperties()
         ImGui.endChild()
+    }
+
+    /** For tests: opens the analysis as the toolbar button does **/
+    internal fun openOptimizer() {
+        editor.optimizer.analyse()
+        optimizerRequested = true
+    }
+
+    private var optimizerRequested = false
+
+    private fun optimizerPopup() {
+        if (optimizerRequested) {
+            optimizerRequested = false
+            ImGui.openPopup("toolbar_optimize")
+        }
+        if (!ImGui.beginPopup("toolbar_optimize")) {
+            editor.highlighted = emptyList()
+            return
+        }
+        if (editor.optimizer.draw()) ImGui.closeCurrentPopup()
+        ImGui.endPopup()
     }
 
     private val presetName = imgui.type.ImString(64)
@@ -458,7 +481,7 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
     }
 
     /** A thin draggable line between panels, returns the new width of the panel it resizes **/
-    private fun splitter(id: String, width: Float, height: Float, grow: Int): Float {
+    private fun splitter(id: String, width: Float, height: Float, grow: Int, max: Float): Float {
         val x = ImGui.getCursorScreenPosX()
         val y = ImGui.getCursorScreenPosY()
         ImGui.invisibleButton(id, SPLITTER.dp, height)
@@ -468,9 +491,11 @@ class EditorWindow(private val tile: ControllerBlockEntity, val editor: GraphEdi
         val color = if (hovered || active) Theme.rgba(Theme.ACCENT) else Theme.rgba(Theme.PANEL_BORDER)
         ImGui.getWindowDrawList().addRectFilled(x, y, x + SPLITTER.dp, y + height, color)
         ImGui.sameLine(0f, 0f)
+        // what is drawn is never wider than [max]: the width does not go on growing past it unseen
+        val shown = width.coerceAtMost(maxOf(max, 160f))
         if (!active) return width
-        val delta = ImGui.getIO().mouseDeltaX / Gui.scale
-        return (width + delta * grow).coerceIn(160f, 600f)
+        val delta = ImGui.getIO().mouseDeltaX / 1f.dp
+        return (shown + delta * grow).coerceIn(160f, maxOf(160f, minOf(600f, max)))
     }
 
     private fun horizontalLine() {

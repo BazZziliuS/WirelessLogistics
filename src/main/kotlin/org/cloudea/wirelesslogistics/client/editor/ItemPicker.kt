@@ -27,8 +27,43 @@ internal object ItemPicker {
     /** ME: the item (or fluid) of an ME node, what its network holds and can craft comes first **/
     enum class Kind { ITEM_ID, ITEM_NAME, ITEM_TAG, ITEM_EXACT, ME }
 
-    private class Entry(val item: Item, val value: String, val title: String, val subtitle: String) {
-        val haystack = "$title $subtitle".lowercase()
+    /** [names]: more words it is found by, a tag's items in the language of the game **/
+    private class Entry(val item: Item, val value: String, val title: String, val subtitle: String, names: String = "") {
+        val haystack = "$title $subtitle $names".lowercase()
+        /** The mod of the item or tag, for "@mod" **/
+        val namespace = value.removePrefix("#").substringBefore(':').takeIf { ':' in value } ?: BuiltInRegistries.ITEM.getKey(item).namespace
+        // the parts of the id ("minecraft:coals" -> minecraft, coals), a whole part beats a piece of a word
+        val parts = value.lowercase().removePrefix("#").split(':', '/', '_', '.').toSet()
+        val head = "$title $subtitle".lowercase()
+        /** In the player's inventory or a linked block: shown first among equals **/
+        var near = false
+    }
+
+    /**
+     * Whether [entry] has [word]: "@mod" is the mod (its id or name), "#tag" a tag of the item, else a piece of
+     * the name, the id, or (for tags) of an item in it
+     */
+    private fun matches(entry: Entry, word: String): Boolean = when {
+        word.startsWith("@") && word.length > 1 -> word.substring(1).let { mod -> mod in entry.namespace || mod in modName(entry.namespace) }
+        word.startsWith("#") && word.length > 1 && !entry.value.startsWith("#") ->
+            entry.item.builtInRegistryHolder().tags().anyMatch { word.substring(1) in it.location().toString() }
+        else -> word in entry.haystack
+    }
+
+    private val modNames = HashMap<String, String>()
+
+    private fun modName(namespace: String): String = modNames.getOrPut(namespace) {
+        net.neoforged.fml.ModList.get().getModContainerById(namespace).map { it.modInfo.displayName.lowercase() }.orElse(namespace)
+    }
+
+    /** How well [entry] fits [words]: 0 best. A word that is a whole part of the id, then in the name, then elsewhere **/
+    private fun score(entry: Entry, words: List<String>): Int = words.sumOf { word ->
+        when {
+            word.startsWith("@") || word.startsWith("#") -> 0
+            word in entry.parts || word.removeSuffix("s") in entry.parts || "${word}s" in entry.parts -> 0
+            word in entry.head -> 1
+            else -> 2
+        }.toInt()
     }
 
     private val search = ImString(128)
@@ -57,6 +92,26 @@ internal object ItemPicker {
     fun receive(packet: org.cloudea.wirelesslogistics.network.packet.MeContentsPacket) {
         meContents[packet.nodeId] = packet
         shownQuery = null
+    }
+
+    /** The last answer about the blocks linked to each node, by node id **/
+    private val blockContents = HashMap<Int, org.cloudea.wirelesslogistics.network.packet.BlockContentsPacket>()
+
+    /** For tests: what the blocks linked to node [nodeId] hold, as the server said **/
+    internal fun blocksAnswer(nodeId: Int) = blockContents[nodeId]
+
+    /** The server's answer to [requestBlockContents] **/
+    fun receive(packet: org.cloudea.wirelesslogistics.network.packet.BlockContentsPacket) {
+        blockContents[packet.nodeId] = packet
+        sourceEntries = null
+        shownQuery = null
+    }
+
+    private fun requestBlockContents(pin: VarPin) {
+        val tile = pin.parent.graph.tile
+        val level = tile.level ?: return
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+            org.cloudea.wirelesslogistics.network.packet.BlockContentsRequestPacket(level.dimension(), tile.blockPos, pin.parent.id))
     }
 
     private fun requestMeContents(pin: VarPin) {
@@ -113,9 +168,9 @@ internal object ItemPicker {
 
     private fun open(popup: String, pin: VarPin, kind: Kind) {
         // the inventory may have changed since the last time
-        entries = entries - Kind.ITEM_EXACT
+        sourceEntries = null
         shownQuery = null
-        if (kind == Kind.ME) requestMeContents(pin)
+        if (kind == Kind.ME) requestMeContents(pin) else requestBlockContents(pin)
         ImGui.openPopup(popup)
     }
 
@@ -194,13 +249,27 @@ internal object ItemPicker {
         return picked
     }
 
+    /** For tests: the values the picker of [kind] offers for [query], best first **/
+    internal fun search(kind: Kind, query: String, nodeId: Int = -1): List<String> = results(kind, query, nodeId).map { it.value }
+
     /** The entries whose name or id contain every word of [query] **/
     private fun results(kind: Kind, query: String, nodeId: Int): List<Entry> {
         val network = if (kind == Kind.ME) meContents[nodeId] else null
         if (query == shownQuery && kind == shownKind && network === shownNetwork) return shown
-        val all = if (network != null && network.online) networkEntries(network) + entries(kind) else entries(kind)
+        // what the player holds and the linked blocks hold first (after what an ME network holds), then the rest
+        val near = sources(kind, nodeId)
+        val nearValues = near.mapTo(HashSet()) { it.value }
+        val rest = entries(kind).let { list -> if (near.isEmpty()) list else list.filter { it.value !in nearValues } }
+        val all = (if (network != null && network.online) networkEntries(network) else emptyList()) + near + rest
         val words = query.lowercase().split(' ').filter { it.isNotBlank() }
-        shown = if (words.isEmpty()) all else all.filter { entry -> words.all { it in entry.haystack } }
+        // the best matches first (a stable sort: the order of the list among equals)
+        shown = if (words.isEmpty()) all else all.filter { entry -> words.all { matches(entry, it) } }
+            // what an ME network holds stays first
+            .let { found ->
+                if (kind == Kind.ME) found
+                // then what is at hand, then the shorter id: #minecraft:coals before #c:dusts/coal
+                else found.sortedWith(compareBy({ score(it, words) }, { !it.near }, { it.parts.size }))
+            }
         shownQuery = query
         shownKind = kind
         shownNetwork = network
@@ -250,7 +319,7 @@ internal object ItemPicker {
         entries[kind]?.let { return it }
         val list = when (kind) {
             Kind.ITEM_TAG -> tags()
-            Kind.ITEM_EXACT -> inventory() + items(kind)
+            Kind.ITEM_EXACT -> items(kind)
             Kind.ME -> items(kind) + fluids()
             else -> items(kind)
         }
@@ -269,6 +338,10 @@ internal object ItemPicker {
         }
         .sortedWith(compareBy({ it.subtitle.substringBefore(':') != "minecraft" }, { it.title.lowercase() }))
 
+    /**
+     * Every item tag, found by its id, its name (when a mod names it) and the names of its items: "coal" or
+     * "уголь" finds #minecraft:coals.
+     */
     private fun tags(): List<Entry> = BuiltInRegistries.ITEM.tags
         .toList()
         .mapNotNull { pair ->
@@ -276,22 +349,59 @@ internal object ItemPicker {
             val items = pair.second
             val first = items.firstOrNull()?.value() ?: return@mapNotNull null
             val id = "#${key.location()}"
-            Entry(first, id, id, EditorLang.count("pick.tag_items", items.size()))
+            val translation = net.neoforged.neoforge.common.Tags.getTagTranslationKey(key)
+            val name = if (net.minecraft.client.resources.language.I18n.exists(translation)) net.minecraft.client.resources.language.I18n.get(translation) else null
+            val count = EditorLang.count("pick.tag_items", items.size())
+            val names = items.take(TAG_NAMES).joinToString(" ") { runCatching { ItemStack(it.value()).hoverName.string }.getOrDefault("") }
+            Entry(first, id, id, if (name != null) "$name · $count" else count, names)
         }
         .sortedBy { it.title }
 
-    /** The player's items that carry data (enchantments, names...), written out with it **/
-    private fun inventory(): List<Entry> {
+    /** The items of a tag whose names it is found by: enough for the tags of a kind of item, not all of #c:ingots **/
+    private const val TAG_NAMES = 16
+
+    private var sourceEntries: Pair<Pair<Kind, Int>, List<Entry>>? = null
+
+    /**
+     * What the player carries and what the blocks linked to the node hold, as entries of [kind]: an item with its
+     * data for an exact match, the tags of these items for a tag match.
+     */
+    private fun sources(kind: Kind, nodeId: Int): List<Entry> {
+        sourceEntries?.let { (key, list) -> if (key == kind to nodeId) return list }
         val player = Minecraft.getInstance().player ?: return emptyList()
         val registries = player.level().registryAccess()
+        val stacks = ArrayList<Triple<ItemStack, String, Int>>()
+        fun add(stack: ItemStack, icon: String, count: Int) {
+            if (stack.isEmpty) return
+            val index = stacks.indexOfFirst { it.second == icon && ItemStack.isSameItemSameComponents(it.first, stack) }
+            if (index >= 0) stacks[index] = stacks[index].copy(third = stacks[index].third + count)
+            else stacks += Triple(stack, icon, count)
+        }
+        for (stack in player.inventory.items + player.inventory.armor + player.inventory.offhand) add(stack, Icons.USER, stack.count)
+        if (kind != Kind.ME) blockContents[nodeId]?.entries?.forEach { add(it.stack, Icons.ARCHIVE, it.count) }
         val seen = HashSet<String>()
-        return (player.inventory.items + player.inventory.armor + player.inventory.offhand)
-            .filter { !it.isEmpty && !it.componentsPatch.isEmpty }
-            .mapNotNull { stack ->
-                val text = FilterNode.describe(stack, registries) ?: return@mapNotNull null
-                if (!seen.add(text)) return@mapNotNull null
-                Entry(stack.item, text, "${Icons.USER}  ${stack.hoverName.string}", text)
+        val list = ArrayList<Entry>()
+        for ((stack, icon, count) in stacks) {
+            val id = BuiltInRegistries.ITEM.getKey(stack.item).toString()
+            val name = stack.hoverName.string
+            if (kind == Kind.ITEM_TAG) {
+                for (tag in stack.item.builtInRegistryHolder().tags().toList()) {
+                    val value = "#${tag.location()}"
+                    if (seen.add(value)) list += Entry(stack.item, value, value, "$icon $name", name)
+                }
+                continue
             }
+            val value = when (kind) {
+                Kind.ITEM_NAME -> escape(name)
+                Kind.ITEM_EXACT -> FilterNode.describe(stack, registries) ?: id
+                else -> id
+            }
+            if (!seen.add(value)) continue
+            list += Entry(stack.item, value, "$icon  $name · ${"%,d".format(count)}", if (kind == Kind.ITEM_NAME) id else value)
+        }
+        list.forEach { it.near = true }
+        sourceEntries = (kind to nodeId) to list
+        return list
     }
 
     /** [text] as a regular expression that matches exactly it **/

@@ -81,6 +81,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
 
     /** Comment frames behind the nodes **/
     internal val frames = FrameLayer(this) { graph }
+    internal val optimizer = OptimizerWindow(this) { graph }
     private var frameEdited = false
 
     /** Problems and activity, sent by the server once a second while the editor is open **/
@@ -111,6 +112,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
 
         NodeRenderer.context.selectedNodes = selectedNodes.toHashSet().also {
             if (System.currentTimeMillis() < flashUntil) it += flashNode
+            it.addAll(highlighted)
         }
         NodeRenderer.context.status = status
         Theme.pushNodeColors()
@@ -389,8 +391,9 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
      * Lays the selected nodes, or the whole graph when nothing is selected, out by their links (see [GraphLayout]):
      * columns from left to right, each node level with the nodes it is linked to where there is room.
      */
-    fun arrangeAll() {
-        val selected = selectedNodes.toHashSet()
+    fun arrangeAll(record: Boolean = true) {
+        // the analysis arranges the whole graph as part of its own change
+        val selected = if (record) selectedNodes.toHashSet() else emptySet()
         val nodes = graph.nodes.map { it.id }.filter { selected.isEmpty() || it in selected }
         if (nodes.isEmpty()) return
         val edges = graph.links.values.mapNotNull { (input, output) ->
@@ -442,6 +445,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             top = component.flatten().maxOf { y.getValue(it) + height(it) } + gap * 3f
         }
         frames.refit(members)
+        if (!record) return
         showMessage(EditorLang.count("arranged", nodes.size))
         pushUpdate()
     }
@@ -533,18 +537,29 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         if (nodes.isEmpty()) return
         problemIndex = (problemIndex + 1) % nodes.size
         val id = nodes[problemIndex]
-        ImNodes.editorMoveToNode(id)
+        centerOn(id)
         // imgui-java's imnodes cannot select a node: it is outlined for a moment instead
         flashNode = id
         flashUntil = System.currentTimeMillis() + 1500
     }
+
+    /** Nodes outlined like selected ones this frame, e.g. what a suggestion of the analysis is about **/
+    internal var highlighted: Collection<Int> = emptyList()
 
     private var flashNode = -1
     private var flashUntil = 0L
 
     fun focusSelection() {
         val target = selectedNodes.firstOrNull() ?: graph.nodes.firstOrNull()?.id ?: return
-        ImNodes.editorMoveToNode(target)
+        centerOn(target)
+    }
+
+    /** Moves the view so that the node is in the middle of the canvas **/
+    fun centerOn(nodeId: Int) {
+        if (graph.findByNodeId(nodeId) == null) return
+        val x = ImNodes.getNodeGridSpacePosX(nodeId) + ImNodes.getNodeDimensionsX(nodeId) / 2f
+        val y = ImNodes.getNodeGridSpacePosY(nodeId) + ImNodes.getNodeDimensionsY(nodeId) / 2f
+        ImNodes.editorResetPanning(canvasWidth / 2f - x, canvasHeight / 2f - y)
     }
 
     fun resetView() {
@@ -672,7 +687,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             else {
                 ImGui.textDisabled(EditorLang.node(node.name))
                 ImGui.separator()
-                if (ImGui.menuItem("${Icons.CROSSHAIRS}  ${EditorLang.text("focus")}", "F")) ImNodes.editorMoveToNode(node.id)
+                if (ImGui.menuItem("${Icons.CROSSHAIRS}  ${EditorLang.text("focus")}", "F")) centerOn(node.id)
                 if (ImGui.menuItem("${Icons.UNLINK}  ${EditorLang.text("disconnect")}", "", false, node.isLinked())) {
                     disconnect(node)
                     pushUpdate()
