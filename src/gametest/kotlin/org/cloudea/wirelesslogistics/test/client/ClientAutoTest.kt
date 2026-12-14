@@ -460,6 +460,45 @@ object ClientAutoTest {
             screenshot("09_activity")
         }
 
+        // The picture of the editor for the README: the whole working graph, centred in the canvas. The view is put
+        // back exactly as it was afterwards: the panning first, then the zoom
+        var panFromX = 0f
+        var panFromY = 0f
+        fun panX(id: Int) = ImNodes.getNodeEditorSpacePosX(id) - ImNodes.getNodeGridSpacePosX(id)
+        fun panY(id: Int) = ImNodes.getNodeEditorSpacePosY(id) - ImNodes.getNodeGridSpacePosY(id)
+        step(2) { inFrame {
+            val id = tile.graph.nodes.first().id
+            panFromX = panX(id)
+            panFromY = panY(id)
+            screen!!.editor.setZoom(0.85f)
+        } }
+        step(3) { inFrame {
+            val editor = screen!!.editor
+            val ids = tile.graph.nodes.map { it.id }
+            val left = ids.minOf { ImNodes.getNodeScreenSpacePosX(it) }
+            val top = ids.minOf { ImNodes.getNodeScreenSpacePosY(it) }
+            val right = ids.maxOf { ImNodes.getNodeScreenSpacePosX(it) + ImNodes.getNodeDimensionsX(it) }
+            val bottom = ids.maxOf { ImNodes.getNodeScreenSpacePosY(it) + ImNodes.getNodeDimensionsY(it) }
+            val dx = editor.canvasX + editor.canvasWidth / 2f - (left + right) / 2f
+            val dy = editor.canvasY + editor.canvasHeight / 2f - (top + bottom) / 2f
+            val id = ids.first()
+            ImNodes.editorResetPanning(panX(id) + dx, panY(id) + dy)
+        } }
+        step(5) { inFrame {
+            val editor = screen!!.editor
+            val fits = tile.graph.nodes.all {
+                ImNodes.getNodeScreenSpacePosX(it.id) >= editor.canvasX &&
+                    ImNodes.getNodeScreenSpacePosX(it.id) + ImNodes.getNodeDimensionsX(it.id) <= editor.canvasX + editor.canvasWidth
+            }
+            check(fits, "the README picture shows the whole graph")
+        } }
+        // a screenshot taken in a frame task comes before the editor is drawn
+        step(2) { screenshot("readme_editor") }
+        step(2) { inFrame {
+            ImNodes.editorResetPanning(panFromX, panFromY)
+            screen!!.editor.setZoom(1f)
+        } }
+
         // 8x. Going to a node puts it in the middle of the canvas
         step(5) { inFrame { screen!!.editor.centerOn(extractNode.id) } }
         step(5) { inFrame {
