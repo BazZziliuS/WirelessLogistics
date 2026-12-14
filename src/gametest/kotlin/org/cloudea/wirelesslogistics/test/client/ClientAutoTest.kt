@@ -479,6 +479,19 @@ object ClientAutoTest {
             check(current != null && kotlin.math.abs(current.x - frameX) < 0.5f, "Ctrl+Z puts the frame back (${current?.x} vs $frameX)")
             inFrame {
                 check(kotlin.math.abs(ImNodes.getNodeScreenSpacePosX(extractNode.id) - nodeX) < 2f, "and the nodes")
+                // the nodes spread out by arranging, the frame goes with them
+                ImNodes.clearNodeSelection()
+                screen!!.editor.arrangeAll()
+            }
+        }
+        step(10) {
+            inFrame {
+                val frames = screen!!.editor.frames
+                val inside = frames.nodesInside(tile.graph.frames.first()).size
+                check(inside == tile.graph.nodes.size, "arranging keeps the nodes in their frame ($inside of ${tile.graph.nodes.size})")
+            }
+            screenshot("18c_frame_arranged")
+            inFrame {
                 tile.graph.frames.clear()
                 screen!!.editor.pushUpdate()
             }

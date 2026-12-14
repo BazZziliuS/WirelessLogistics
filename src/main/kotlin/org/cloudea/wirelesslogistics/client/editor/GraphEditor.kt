@@ -404,6 +404,8 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         val height = { id: Int -> ImNodes.getNodeDimensionsY(id) }
         val left = nodes.minOf(posX)
         var top = nodes.minOf(posY)
+        // the frames keep their nodes: they follow them to their new places
+        val members = frames.members()
         val gap = 24.dp
         val prev = HashMap<Int, MutableList<Int>>()
         val next = HashMap<Int, MutableList<Int>>()
@@ -439,6 +441,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             }
             top = component.flatten().maxOf { y.getValue(it) + height(it) } + gap * 3f
         }
+        frames.refit(members)
         showMessage(EditorLang.count("arranged", nodes.size))
         pushUpdate()
     }
@@ -476,6 +479,25 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         val draw = ImGui.getWindowDrawList()
         val time = (System.currentTimeMillis() % 100_000L) / 1000f
         val radius = linkThickness * 1.3f + 1.5f
+        // the dots are drawn over the canvas: where a link runs under a node they would cover the node, hide them there
+        val nodes = graph.nodes
+        val rects = FloatArray(nodes.size * 4)
+        for ((i, node) in nodes.withIndex()) {
+            val x = ImNodes.getNodeScreenSpacePosX(node.id)
+            val y = ImNodes.getNodeScreenSpacePosY(node.id)
+            rects[i * 4] = x - radius
+            rects[i * 4 + 1] = y - radius
+            rects[i * 4 + 2] = x + ImNodes.getNodeDimensionsX(node.id) + radius
+            rects[i * 4 + 3] = y + ImNodes.getNodeDimensionsY(node.id) + radius
+        }
+        fun underNode(x: Float, y: Float): Boolean {
+            var i = 0
+            while (i < rects.size) {
+                if (x > rects[i] && x < rects[i + 2] && y > rects[i + 1] && y < rects[i + 3]) return true
+                i += 4
+            }
+            return false
+        }
         graph.iterateLinks { linkId, input, output ->
             val events = status.flow(linkId, output.parent.id, input.parent.id)
             if (events <= 0) return@iterateLinks
@@ -497,7 +519,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
                 val u = 1f - t
                 val x = u * u * u * x1 + 3 * u * u * t * x2 + 3 * u * t * t * x3 + t * t * t * x4
                 val y = u * u * u * y1 + 3 * u * u * t * y1 + 3 * u * t * t * y4 + t * t * t * y4
-                draw.addCircleFilled(x, y, radius, color)
+                if (!underNode(x, y)) draw.addCircleFilled(x, y, radius, color)
             }
         }
     }

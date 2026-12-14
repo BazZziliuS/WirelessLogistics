@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.4.1] - 2026-12-14
+
+### Fixed
+
+- Arranging the nodes moves the frames along: every frame goes around its nodes again.
+- The dots running along active links are no longer drawn over the nodes the links pass under.
+
 ## [1.4.0] - 2026-12-14
 
 ### Added

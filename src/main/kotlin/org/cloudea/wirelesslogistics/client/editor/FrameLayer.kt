@@ -136,7 +136,7 @@ class FrameLayer(private val editor: GraphEditor, private val graph: () -> Graph
     private fun unitY(screen: Float) = (screen - originY) / scale
 
     /** Nodes whose middle is inside [frame], they move with it **/
-    private fun nodesInside(frame: GraphFrame): List<Int> = graph().nodes.map { it.id }.filter { id ->
+    internal fun nodesInside(frame: GraphFrame): List<Int> = graph().nodes.map { it.id }.filter { id ->
         val cx = unitX(ImNodes.getNodeScreenSpacePosX(id) + ImNodes.getNodeDimensionsX(id) / 2f)
         val cy = unitY(ImNodes.getNodeScreenSpacePosY(id) + ImNodes.getNodeDimensionsY(id) / 2f)
         cx in frame.x..frame.x + frame.width && cy in frame.y..frame.y + frame.height
@@ -149,20 +149,38 @@ class FrameLayer(private val editor: GraphEditor, private val graph: () -> Graph
     fun create(nodes: Collection<Int>, title: String): GraphFrame? {
         val graph = graph()
         if (graph.frames.size >= GraphFrame.MAX_FRAMES || !known) return null
-        val pad = 20f
-        val titleSpace = (ImGui.getFontSize() + 8.dp * editor.zoom) / scale
-        val frame = if (nodes.isEmpty()) {
-            GraphFrame(0, unitX(editor.canvasX + editor.canvasWidth / 2f) - 160f, unitY(editor.canvasY + editor.canvasHeight / 2f) - 100f, 320f, 200f, title, GraphFrame.COLORS[0])
-        } else {
-            val left = nodes.minOf { unitX(ImNodes.getNodeScreenSpacePosX(it)) }
-            val top = nodes.minOf { unitY(ImNodes.getNodeScreenSpacePosY(it)) }
-            val right = nodes.maxOf { unitX(ImNodes.getNodeScreenSpacePosX(it) + ImNodes.getNodeDimensionsX(it)) }
-            val bottom = nodes.maxOf { unitY(ImNodes.getNodeScreenSpacePosY(it) + ImNodes.getNodeDimensionsY(it)) }
-            GraphFrame(0, left - pad, top - pad - titleSpace, right - left + pad * 2, bottom - top + pad * 2 + titleSpace, title, GraphFrame.COLORS[0])
-        }
+        val frame = GraphFrame(0, unitX(editor.canvasX + editor.canvasWidth / 2f) - 160f, unitY(editor.canvasY + editor.canvasHeight / 2f) - 100f, 320f, 200f, title, GraphFrame.COLORS[0])
+        if (nodes.isNotEmpty()) fit(frame, nodes)
         frame.id = (graph.frames.maxOfOrNull { it.id } ?: 0) + 1
         graph.frames += frame
         return frame
+    }
+
+    /** Puts [frame] around [nodes], with room for its title **/
+    private fun fit(frame: GraphFrame, nodes: Collection<Int>) {
+        val pad = 20f
+        val titleSpace = (ImGui.getFontSize() + 8.dp * editor.zoom) / scale
+        val left = nodes.minOf { unitX(ImNodes.getNodeScreenSpacePosX(it)) }
+        val top = nodes.minOf { unitY(ImNodes.getNodeScreenSpacePosY(it)) }
+        val right = nodes.maxOf { unitX(ImNodes.getNodeScreenSpacePosX(it) + ImNodes.getNodeDimensionsX(it)) }
+        val bottom = nodes.maxOf { unitY(ImNodes.getNodeScreenSpacePosY(it) + ImNodes.getNodeDimensionsY(it)) }
+        frame.x = left - pad
+        frame.y = top - pad - titleSpace
+        frame.width = right - left + pad * 2
+        frame.height = bottom - top + pad * 2 + titleSpace
+    }
+
+    /** Which nodes each frame holds now, to keep them together when the nodes are moved by [refit] **/
+    fun members(): Map<GraphFrame, List<Int>> =
+        if (!known) emptyMap() else graph().frames.associateWith(::nodesInside).filterValues { it.isNotEmpty() }
+
+    /** After the nodes were arranged: every frame of [members] goes around its nodes again **/
+    fun refit(members: Map<GraphFrame, List<Int>>) {
+        val frames = graph().frames
+        for ((frame, nodes) in members) {
+            val alive = nodes.filter { graph().findByNodeId(it) != null }
+            if (frame in frames && alive.isNotEmpty()) fit(frame, alive)
+        }
     }
 
     /** The frame menu: title, colour, delete. Drawn by the editor outside the canvas **/
