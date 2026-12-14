@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
-## [Unreleased]
+## [1.7.0] - 2026-12-14
 
 ### Changed
 
