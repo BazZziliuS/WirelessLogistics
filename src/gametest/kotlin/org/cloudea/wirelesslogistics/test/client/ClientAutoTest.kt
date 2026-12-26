@@ -55,7 +55,10 @@ import java.util.concurrent.CompletableFuture
  */
 @EventBusSubscriber(modid = "wirelesslogistics", value = [Dist.CLIENT])
 object ClientAutoTest {
-    /** "true" runs everything, "preview" only [checkPreviewOfOtherMods]: `runClientAutoTest -Pautotest=preview` **/
+    /**
+     * "true" runs everything, "preview" only [checkPreviewOfOtherMods], "layout" only [nodeWithoutPosition]:
+     * `runClientAutoTest -Pautotest=preview`
+     */
     private val mode = System.getProperty("wirelesslogistics.autotest")
     private val enabled = mode != null
     private const val WORLD = "wl-autotest"
@@ -152,6 +155,34 @@ object ClientAutoTest {
         inner.endBatch()
     }
 
+    /**
+     * A layout saved at another UI scale that has no position for one of the nodes. Native imnodes stops the whole game
+     * with an assert when it is asked for the position of a node it does not know.
+     */
+    private fun nodeWithoutPosition() {
+        val placed = TickNode()
+        val fresh = TickNode()
+        step(10) {
+            tile.graph.addNode(placed)
+            tile.graph.addNode(fresh)
+            tile.graph.setMeta("[node.${placed.id}]\norigin=100,60\n", 2f)
+            tile.pushGraph()
+        }
+        step(20) { ClientHooks.openControllerScreen(tile) }
+        step(5) { check(screen != null && tile.graph.nodes.size == 2, "a layout without one of its nodes opens") }
+        step(10) {
+            inFrame {
+                val nodes = tile.graph.nodes.sortedBy { it.id }
+                val x = nodes.map { ImNodes.getNodeGridSpacePosX(it.id) }
+                val scaled = 100f * Gui.scale * screen!!.editor.zoom / 2f
+                check(kotlin.math.abs(x[0] - scaled) < 1.5f, "the placed node follows the UI scale (${x[0]}, expected $scaled)")
+                check(x[1] > x[0], "the node without a position goes next to it (${x[1]})")
+            }
+            screenshot("01a_node_without_position")
+        }
+        step(5) { screen?.onClose() }
+    }
+
     private const val GADGETS = "com.direwolf20.buildinggadgets2"
 
     /**
@@ -208,9 +239,15 @@ object ClientAutoTest {
         }
         awaitUntil("controller block entity on the client") { mc.level?.getBlockEntity(controllerPos) is ControllerBlockEntity }
         step(10) { screenshot("00_world") }
-        step(5) { checkPreviewOfOtherMods() }
-        previewInGadget()
+        if (mode != "layout") {
+            step(5) { checkPreviewOfOtherMods() }
+            previewInGadget()
+        }
         if (mode == "preview") return step(0) { finish() }
+        if (mode == "layout") {
+            nodeWithoutPosition()
+            return step(0) { finish() }
+        }
         // the mod's icon (mod list, CurseForge, Modrinth): the controller as an item, large and transparent
         step(5) { renderIcon() }
         // the model from the other sides: ports and antenna

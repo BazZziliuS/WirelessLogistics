@@ -159,10 +159,12 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             ImNodes.loadEditorStateFromIniString(context, ini, ini.length)
             // positions were saved at another UI scale or zoom (another player, another monitor): spread them to ours
             val ratio = if (savedScale > 0f) Gui.scale * zoom / savedScale else 1f
-            if (abs(ratio - 1f) > 0.01f) for (node in graph.nodes) {
+            // only the nodes the layout has: imnodes stops the game with an assert when asked for a node it does not know
+            val placed = nodesIn(ini)
+            if (abs(ratio - 1f) > 0.01f) for (node in graph.nodes) if (node.id in placed) {
                 ImNodes.setNodeGridSpacePos(node.id, ImNodes.getNodeGridSpacePosX(node.id) * ratio, ImNodes.getNodeGridSpacePosY(node.id) * ratio)
             }
-            placeNew(nodesIn(ini))
+            placeNew(placed)
         }
         snapDraggedNodes()
         NodeRenderer.context.pinCenters.clear()
