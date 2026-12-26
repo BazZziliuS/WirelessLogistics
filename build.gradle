@@ -105,7 +105,8 @@ neoForge {
         clientAutoTest {
             client()
             gameDirectory = project.file('run-autotest')
-            systemProperty 'wirelesslogistics.autotest', 'true'
+            // -Pautotest=preview runs only that check and quits (see ClientAutoTest), without it everything runs
+            systemProperty 'wirelesslogistics.autotest', providers.gradleProperty('autotest').getOrElse('true')
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 

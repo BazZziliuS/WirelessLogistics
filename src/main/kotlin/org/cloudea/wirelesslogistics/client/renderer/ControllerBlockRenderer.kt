@@ -63,6 +63,9 @@ private object SignalWaves {
         // switched off by redstone or paused: no signal
         if (!ClientConfig.renderSignal || !tile.blockState.getValue(org.cloudea.wirelesslogistics.block.ENABLED)) return
         val level = tile.level ?: return
+        // a copy drawn by another mod (the preview of Building Gadgets 2) is not in the world: its buffer takes the
+        // texture out of every render type, lines have none and the game crashed
+        if (level.getBlockEntity(tile.blockPos) !== tile) return
         val distance = ClientConfig.signalRenderDistance.toDouble()
         if (Minecraft.getInstance().gameRenderer.mainCamera.position.distanceToSqr(tile.blockPos.center) > distance * distance) return
         val time = level.gameTime + partialTicks

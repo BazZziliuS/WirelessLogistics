@@ -55,7 +55,9 @@ import java.util.concurrent.CompletableFuture
  */
 @EventBusSubscriber(modid = "wirelesslogistics", value = [Dist.CLIENT])
 object ClientAutoTest {
-    private val enabled = System.getProperty("wirelesslogistics.autotest") == "true"
+    /** "true" runs everything, "preview" only [checkPreviewOfOtherMods]: `runClientAutoTest -Pautotest=preview` **/
+    private val mode = System.getProperty("wirelesslogistics.autotest")
+    private val enabled = mode != null
     private const val WORLD = "wl-autotest"
 
     private val mc: Minecraft get() = Minecraft.getInstance()
@@ -130,6 +132,32 @@ object ClientAutoTest {
         step(0, poll)
     }
 
+    /**
+     * Building Gadgets 2 draws a see-through copy of a controller through a buffer that takes the texture out of every
+     * render type. Lines have none, so the copy must not ask for them: the game crashed on it.
+     */
+    private fun checkPreviewOfOtherMods() {
+        val copy = ControllerBlockEntity(controllerPos.above(20), tile.blockState).also { it.level = mc.level }
+        val inner = mc.renderBuffers().bufferSource()
+        fun draw(tile: ControllerBlockEntity, source: net.minecraft.client.renderer.MultiBufferSource) =
+            mc.blockEntityRenderDispatcher.getRenderer(tile)!!
+                .render(tile, 0f, com.mojang.blaze3d.vertex.PoseStack(), source, 0xF000F0, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+        fun asksForLines(tile: ControllerBlockEntity): Boolean {
+            var lines = false
+            draw(tile) { type -> if (type == net.minecraft.client.renderer.RenderType.lines()) lines = true; inner.getBuffer(type) }
+            return lines
+        }
+        check(asksForLines(tile), "the controller in the world draws its signal waves")
+        check(!asksForLines(copy), "a copy of the controller drawn by another mod has no signal waves")
+        val gadgets = runCatching { Class.forName("com.direwolf20.buildinggadgets2.client.renderer.MyRenderMethods\$MultiplyAlphaRenderTypeBuffer") }.getOrNull()
+        if (gadgets != null) {
+            val buffer = gadgets.constructors.first().newInstance(inner, 0.5f) as net.minecraft.client.renderer.MultiBufferSource
+            val error = runCatching { draw(copy, buffer) }.exceptionOrNull()
+            check(error == null, "the preview of Building Gadgets 2 draws a controller (${error?.toString()?.take(140)})")
+        } else log("Building Gadgets 2 is not installed, its preview is not checked")
+        inner.endBatch()
+    }
+
     private fun script() {
         log("== Wireless Logistics client autotest ==")
         // no sound while the tests run
@@ -148,6 +176,8 @@ object ClientAutoTest {
         }
         awaitUntil("controller block entity on the client") { mc.level?.getBlockEntity(controllerPos) is ControllerBlockEntity }
         step(10) { screenshot("00_world") }
+        step(5) { checkPreviewOfOtherMods() }
+        if (mode == "preview") return step(0) { finish() }
         // the mod's icon (mod list, CurseForge, Modrinth): the controller as an item, large and transparent
         step(5) { renderIcon() }
         // the model from the other sides: ports and antenna
@@ -1198,11 +1228,15 @@ object ClientAutoTest {
 
         step(20) {
             screen?.onClose()
-            log("== ${if (failures == 0) "PASSED" else "FAILED ($failures)"} ==")
-            File(mc.gameDirectory, "autotest-report.txt").writeText(report.toString())
-            Input.uninstall()
-            mc.stop()
+            finish()
         }
+    }
+
+    private fun finish() {
+        log("== ${if (failures == 0) "PASSED" else "FAILED ($failures)"} ==")
+        File(mc.gameDirectory, "autotest-report.txt").writeText(report.toString())
+        Input.uninstall()
+        mc.stop()
     }
 
     /** Nodes of the gallery, by page, and where each one goes on its page **/
