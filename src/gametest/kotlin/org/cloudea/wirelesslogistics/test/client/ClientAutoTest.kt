@@ -149,13 +149,45 @@ object ClientAutoTest {
         }
         check(asksForLines(tile), "the controller in the world draws its signal waves")
         check(!asksForLines(copy), "a copy of the controller drawn by another mod has no signal waves")
-        val gadgets = runCatching { Class.forName("com.direwolf20.buildinggadgets2.client.renderer.MyRenderMethods\$MultiplyAlphaRenderTypeBuffer") }.getOrNull()
-        if (gadgets != null) {
-            val buffer = gadgets.constructors.first().newInstance(inner, 0.5f) as net.minecraft.client.renderer.MultiBufferSource
-            val error = runCatching { draw(copy, buffer) }.exceptionOrNull()
-            check(error == null, "the preview of Building Gadgets 2 draws a controller (${error?.toString()?.take(140)})")
-        } else log("Building Gadgets 2 is not installed, its preview is not checked")
         inner.endBatch()
+    }
+
+    private const val GADGETS = "com.direwolf20.buildinggadgets2"
+
+    /**
+     * The real thing: a Cut-Paste Gadget in the hand with a whole controller in it, drawn by the gadget itself. It keeps
+     * the states as they were, so the top, which has no block entity, is in the preview too (Copy-Paste resets them).
+     */
+    private fun previewInGadget() {
+        if (!net.neoforged.fml.ModList.get().isLoaded("buildinggadgets2")) return step(0) { log("Building Gadgets 2 is not installed, its preview is not checked") }
+        fun cache(name: String) = Class.forName("$GADGETS.client.renderer.VBORenderer").getDeclaredField(name).also { it.isAccessible = true }.get(null) as Map<*, *>
+        val cut = controllerPos.north(5)
+        step(10) { onServer { level -> level.setBlockAndUpdate(cut, ModBlocks.CONTROLLER.get().defaultBlockState()) } }
+        step(20) {
+            onServer { level ->
+                val player = level.players().first()
+                val stack = net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse("buildinggadgets2:gadget_cut_paste")))
+                // the gadget cuts with what the player holds
+                player.inventory.setItem(player.inventory.selected, stack)
+                val nbt = Class.forName("$GADGETS.util.GadgetNBT")
+                fun set(name: String, value: Any) = nbt.methods.first { it.name == name }.invoke(null, stack, value)
+                fun mode(name: String) = set("setMode", Class.forName("$GADGETS.util.modes.$name").getConstructor().newInstance())
+                mode("Cut")
+                set("setCopyStartPos", cut)
+                set("setCopyEndPos", cut.above())
+                stack.item.javaClass.methods.first { it.name == "cutAndStore" }.invoke(stack.item, player, stack)
+                mode("Paste")
+                set("setAnchorPos", controllerPos.south(2).below())
+            }.exceptionally { fail("the gadget did not cut: ${it.cause ?: it}") }
+        }
+        // a crash of the preview ends the game here, without a report
+        awaitUntil("the gadget draws the controller it cut", 200) { cache("blockEntityCache").values.any { it is ControllerBlockEntity } }
+        step(20) {
+            check(cache("blockEntityNullCache").isNotEmpty(), "the top of the controller is in the preview")
+            screenshot("00d_gadget_preview")
+        }
+        step(5) { onServer { level -> level.players().first().let { it.inventory.setItem(it.inventory.selected, net.minecraft.world.item.ItemStack.EMPTY) } } }
+        step(5) { log("the preview of Building Gadgets 2 did not crash the game") }
     }
 
     private fun script() {
@@ -177,6 +209,7 @@ object ClientAutoTest {
         awaitUntil("controller block entity on the client") { mc.level?.getBlockEntity(controllerPos) is ControllerBlockEntity }
         step(10) { screenshot("00_world") }
         step(5) { checkPreviewOfOtherMods() }
+        previewInGadget()
         if (mode == "preview") return step(0) { finish() }
         // the mod's icon (mod list, CurseForge, Modrinth): the controller as an item, large and transparent
         step(5) { renderIcon() }
