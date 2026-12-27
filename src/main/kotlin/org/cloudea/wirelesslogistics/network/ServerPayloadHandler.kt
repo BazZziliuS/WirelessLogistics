@@ -3,6 +3,8 @@ package org.cloudea.wirelesslogistics.network
 import net.minecraft.core.BlockPos
 import net.minecraft.core.GlobalPos
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.network.chat.Component
+import net.minecraft.network.protocol.game.ClientboundContainerClosePacket
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
@@ -10,6 +12,7 @@ import net.minecraft.world.Containers
 import net.minecraft.world.level.Level
 import net.neoforged.neoforge.network.PacketDistributor
 import net.neoforged.neoforge.network.handling.IPayloadContext
+import org.cloudea.wirelesslogistics.access.OwnerPermissions
 import org.cloudea.wirelesslogistics.block.entity.ControllerBlockEntity
 import org.cloudea.wirelesslogistics.config.ServerConfig
 import org.cloudea.wirelesslogistics.graph.Graph
@@ -164,7 +167,7 @@ object ServerPayloadHandler {
 
     /**
      * The logistics controller a player is allowed to read / change: in the player's dimension, loaded (we never
-     * load chunks on behalf of a client) and close enough.
+     * load chunks on behalf of a client), close enough and not in somebody else's claim.
      */
     private fun findEditable(
         player: ServerPlayer,
@@ -172,12 +175,23 @@ object ServerPayloadHandler {
         pos: BlockPos
     ): Pair<ServerLevel, ControllerBlockEntity>? {
         val level = player.serverLevel()
-        if (level.dimension() != dimension || !canEdit(player, level, pos)) return null
+        if (level.dimension() != dimension || !inReach(player, level, pos)) return null
         val entity = level.getBlockEntity(pos) as? ControllerBlockEntity ?: return null
+        if (!OwnerPermissions.mayEdit(player, level, pos)) {
+            // the client opened the editor on its own, a vanilla packet closes it again
+            EditorSessions.closed(player, GlobalPos.of(dimension, pos))
+            player.connection.send(ClientboundContainerClosePacket(0))
+            player.displayClientMessage(Component.translatableWithFallback(
+                "message.wirelesslogistics.not_allowed", "You may not use this controller"), true)
+            return null
+        }
         return level to entity
     }
 
-    private fun canEdit(player: ServerPlayer, level: ServerLevel, pos: BlockPos): Boolean {
+    internal fun canEdit(player: ServerPlayer, level: ServerLevel, pos: BlockPos): Boolean =
+        inReach(player, level, pos) && OwnerPermissions.mayEdit(player, level, pos)
+
+    private fun inReach(player: ServerPlayer, level: ServerLevel, pos: BlockPos): Boolean {
         if (player.serverLevel() != level || !level.isLoaded(pos) || player.isSpectator) return false
         val distance = ServerConfig.maxEditDistance
         return player.distanceToSqr(pos.center) <= distance * distance

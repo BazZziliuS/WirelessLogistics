@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.7.4] - 2026-12-27
+
+### Fixed
+
+- Anybody could open and change a Logistics Controller in somebody else's claim: the server only checked the distance.
+  Now claim and protection mods decide, as for a right click on the block, and the editor closes when they refuse.
+  `permissionCheck = "none"` turns this off together with the check of the links.
+
 ## [1.7.3] - 2026-12-26
 
 ### Fixed

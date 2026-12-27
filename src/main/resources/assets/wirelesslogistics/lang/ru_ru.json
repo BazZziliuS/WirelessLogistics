@@ -571,6 +571,7 @@
   "selection.wirelesslogistics.multi": "%s, сторона: %s  ·  выбрано: %s  ·  Shift+клик — добавить или убрать, Ctrl+клик — область, клик — готово",
   "selection.wirelesslogistics.link": "%s, сторона: %s  ·  клик — добавить или убрать (выбрано: %s), Ctrl+клик — область, клик по контроллеру или в воздух — готово",
   "selection.wirelesslogistics.corner": "%s: первый угол  ·  Ctrl+клик по противоположному углу",
+  "message.wirelesslogistics.not_allowed": "Вам нельзя пользоваться этим контроллером",
   "message.wirelesslogistics.links_added": "Добавлено Связей с блоком: %s",
   "message.wirelesslogistics.links_added.full": "Добавлено Связей с блоком: %s — схема заполнена",
   "gui.wirelesslogistics.activity.steady": "Ровно: %s в секунду уже %s с",

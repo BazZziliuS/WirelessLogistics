@@ -549,6 +549,7 @@
   "selection.wirelesslogistics.multi": "%s, side: %s  ·  %s picked  ·  Shift+click: add or remove, Ctrl+click: area, click: done",
   "selection.wirelesslogistics.link": "%s, side: %s  ·  click: add or remove (%s picked), Ctrl+click: area, click the controller or the air: done",
   "selection.wirelesslogistics.corner": "%s: first corner  ·  Ctrl+click the opposite corner",
+  "message.wirelesslogistics.not_allowed": "You may not use this controller",
   "message.wirelesslogistics.links_added": "Added %s Block Links",
   "message.wirelesslogistics.links_added.full": "Added %s Block Links: the graph is full",
   "gui.wirelesslogistics.activity.steady": "Steady: %s a second for %s s",

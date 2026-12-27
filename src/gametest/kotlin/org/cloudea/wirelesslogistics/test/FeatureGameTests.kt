@@ -503,9 +503,12 @@ object FeatureGameTests {
     /** A claim of a test: the owner below may not use the source chest **/
     private val claimedOwner = java.util.UUID.fromString("00000000-0000-0000-0000-00000000c1a1")
     private var claimed: BlockPos? = null
+    private val editStranger = java.util.UUID.fromString("00000000-0000-0000-0000-00000000c1a2")
+    private var claimedController: BlockPos? = null
     private val claimListener by lazy {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener { event: net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock ->
             if (event.entity.uuid == claimedOwner && event.pos == claimed) event.isCanceled = true
+            if (event.entity.uuid == editStranger && event.pos == claimedController) event.isCanceled = true
         }
     }
 
@@ -530,6 +533,25 @@ object FeatureGameTests {
             org.cloudea.wirelesslogistics.access.OwnerPermissions.forget()
             helper.succeed()
         }
+    }
+
+    @JvmStatic
+    @GameTest(template = TEMPLATE)
+    fun strangersMayNotEditClaimedController(helper: GameTestHelper) {
+        claimListener
+        val pos = GraphFixture.create(helper).tile.blockPos
+        fun player(id: java.util.UUID) = net.neoforged.neoforge.common.util.FakePlayerFactory
+            .get(helper.level, com.mojang.authlib.GameProfile(id, "tester")).apply { setPos(pos.x + 0.5, pos.y + 1.0, pos.z + 0.5) }
+        val stranger = player(editStranger)
+        val member = player(java.util.UUID.fromString("00000000-0000-0000-0000-00000000c1a3"))
+        claimedController = pos
+        helper.assertTrue(!ServerPayloadHandler.canEdit(stranger, helper.level, pos), "a stranger may not edit a claimed controller")
+        helper.assertTrue(ServerPayloadHandler.canEdit(member, helper.level, pos), "a member may edit it")
+        claimedController = null
+        org.cloudea.wirelesslogistics.access.OwnerPermissions.forget()
+        helper.assertTrue(ServerPayloadHandler.canEdit(stranger, helper.level, pos), "without the claim anybody may edit it")
+        org.cloudea.wirelesslogistics.access.OwnerPermissions.forget()
+        helper.succeed()
     }
 
     @Suppress("unused")

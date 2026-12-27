@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.GameType
 import net.minecraft.world.phys.BlockHitResult
@@ -22,6 +23,7 @@ import java.util.UUID
  */
 object OwnerPermissions {
     private const val CACHE_TICKS = 100L
+    private const val EDIT = "edit"
 
     private data class Key(val owner: UUID, val level: ServerLevel, val pos: BlockPos, val mode: String)
     private class Answer(val allowed: Boolean, val until: Long)
@@ -41,6 +43,33 @@ object OwnerPermissions {
         return allowed
     }
 
+    /**
+     * True if [player] may right click the controller at [pos], and so open and change its graph. The editor is opened
+     * by the client and only talks to the server in packets, no protection mod sees a click it could cancel there.
+     */
+    fun mayEdit(player: ServerPlayer, level: ServerLevel, pos: BlockPos): Boolean {
+        if (ServerConfig.permissionCheck == ServerConfig.PERMISSION_NONE) return true
+        val now = level.gameTime
+        val key = Key(player.uuid, level, pos.immutable(), EDIT)
+        answers[key]?.let { if (it.until > now) return it.allowed }
+        if (answers.size > 4096) answers.entries.removeIf { it.value.until <= now }
+        // The fake player has empty hands, so asking does not set off what the player holds. The player in person has
+        // the last word: a protection mod may let admins through, and tells the player why it refused.
+        val allowed = ask(level, player.gameProfile, pos, Direction.UP, ServerConfig.PERMISSION_INTERACT) || try {
+            mayClick(player, pos, Direction.UP)
+        } catch (e: Exception) {
+            false
+        }
+        answers[key] = Answer(allowed, now + CACHE_TICKS)
+        return allowed
+    }
+
+    private fun mayClick(player: ServerPlayer, pos: BlockPos, face: Direction): Boolean {
+        val hit = BlockHitResult(Vec3.atCenterOf(pos).relative(face, 0.5), face, pos, false)
+        val event = CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit)
+        return !event.isCanceled && event.useBlock != TriState.FALSE
+    }
+
     /** Forgets every answer, e.g. after a controller changed hands **/
     fun forget() = answers.clear()
 
@@ -54,11 +83,7 @@ object OwnerPermissions {
             when (mode) {
                 ServerConfig.PERMISSION_BREAK ->
                     !CommonHooks.fireBlockBreak(level, GameType.SURVIVAL, player, pos, level.getBlockState(pos)).isCanceled
-                else -> {
-                    val hit = BlockHitResult(center.relative(face, 0.5), face, pos, false)
-                    val event = CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit)
-                    !event.isCanceled && event.useBlock != TriState.FALSE
-                }
+                else -> mayClick(player, pos, face)
             }
         } catch (e: Exception) {
             // a protection mod that can't handle fake players: don't let it break the graph, but don't allow either
