@@ -56,7 +56,8 @@ import java.util.concurrent.CompletableFuture
 @EventBusSubscriber(modid = "wirelesslogistics", value = [Dist.CLIENT])
 object ClientAutoTest {
     /**
-     * "true" runs everything, "preview" only [checkPreviewOfOtherMods], "layout" only [nodeWithoutPosition]:
+     * "true" runs everything, "preview" only [checkPreviewOfOtherMods], "layout" only [nodeWithoutPosition],
+     * "grouplinks" only [groupLinks]:
      * `runClientAutoTest -Pautotest=preview`
      */
     private val mode = System.getProperty("wirelesslogistics.autotest")
@@ -183,6 +184,89 @@ object ClientAutoTest {
         step(5) { screen?.onClose() }
     }
 
+    /** One drag from a node of the selection links all of them, once each, and one undo takes that back **/
+    private fun groupLinks() {
+        val pins = org.cloudea.wirelesslogistics.client.editor.NodeRenderer.context.pinCenters
+        lateinit var blocks: List<BlockNode>
+        lateinit var insert: InsertNode
+        lateinit var extract: ExtractNode
+        var links = 0
+        fun links() = tile.graph.links.size
+        fun insertPin() = tile.graph.nodes.filterIsInstance<InsertNode>().first().OutputBlock
+        fun blockPin(i: Int) = tile.graph.nodes.filterIsInstance<BlockNode>().sortedBy { it.id }[i].Link
+        fun over(pin: () -> org.cloudea.wirelesslogistics.graph.pin.Pin) = inFrame {
+            val at = pins.get(pin().id)
+            Input.moveTo(Float.fromBits((at ushr 32).toInt()), Float.fromBits(at.toInt()))
+        }
+        fun drag(from: () -> org.cloudea.wirelesslogistics.graph.pin.Pin, shot: String?, to: () -> org.cloudea.wirelesslogistics.graph.pin.Pin) {
+            step(5) { over(from) }
+            step(5) { Input.holding = true }
+            step(5) { Input.moveTo(canvasX(0.5f), canvasY(0.8f)) }
+            if (shot != null) step(5) { screenshot("${shot}_free") }
+            step(8) { over(to) }
+            if (shot != null) step(5) { screenshot("${shot}_target") }
+            step(8) { Input.holding = false }
+        }
+        step(20) { ClientHooks.openControllerScreen(tile) }
+        step(20) {
+            inFrame {
+                blocks = List(4) { add(BlockNode(), 0.05f, 0.05f + it * 0.2f) }
+                insert = add(InsertNode(), 0.65f, 0.05f)
+                extract = add(ExtractNode(), 0.65f, 0.5f)
+                screen!!.editor.pushUpdate()
+            }
+        }
+        // a box around the four Block Links
+        step(3) { Input.moveTo(canvasX(0.02f), canvasY(0.02f)) }
+        step(3) { Input.holding = true }
+        step(3) { Input.moveTo(canvasX(0.2f), canvasY(0.5f)) }
+        step(3) { Input.moveTo(canvasX(0.5f), canvasY(0.98f)) }
+        step(5) { Input.holding = false }
+        step(3) { check(screen!!.editor.selectedNodes.toSet() == blocks.map { it.id }.toSet(), "a box selects the four Block Links (${screen!!.editor.selectedNodes.toList()})") }
+        drag({ blockPin(2) }, "30_group_link", ::insertPin)
+        step(10) {
+            check(links() == 4 && insertPin().links.size == 4, "one drag links the whole selection (${links()} links)")
+            check(insertPin().links.values.toSet().size == 4, "each node once")
+            check(screen!!.editor.selectedNodes.size == 4, "the selection stays")
+            screenshot("30_group_link_done")
+        }
+        drag({ blockPin(2) }, null, ::insertPin)
+        step(5) {
+            check(links() == 4, "the same drag again adds no second links (${links()})")
+            Input.key(GLFW.GLFW_KEY_ESCAPE)
+        }
+        step(10) { if (screen == null) ClientHooks.openControllerScreen(tile) else inFrame { ImGui.closeCurrentPopup() } }
+        step(5) {
+            // the dragged node has its link, the others lack theirs
+            inFrame {
+                val keep = blockPin(0).links.keys
+                tile.graph.links.keys.toList().filter { it !in keep }.forEach(tile.graph::unlink)
+                screen!!.editor.pushUpdate()
+            }
+        }
+        step(3) { Input.moveTo(canvasX(0.02f), canvasY(0.02f)) }
+        step(3) { Input.holding = true }
+        step(3) { Input.moveTo(canvasX(0.2f), canvasY(0.5f)) }
+        step(3) { Input.moveTo(canvasX(0.5f), canvasY(0.98f)) }
+        step(5) { Input.holding = false }
+        drag({ blockPin(0) }, null, ::insertPin)
+        step(5) { check(links() == 4, "a drag from a linked node links the others (${links()})") }
+        step(5) { inFrame { screen!!.editor.undo() } }
+        step(5) { check(links() == 1, "one undo takes the whole group back (${links()})") }
+        step(5) { inFrame { screen!!.editor.redo() } }
+        step(5) { check(links() == 4, "redo brings it again (${links()})") }
+        // after the undo nothing is selected: a single node is linked as ever
+        step(5) { links = links() }
+        drag({ blockPin(3) }, null) { tile.graph.nodes.filterIsInstance<ExtractNode>().first().InputBlock }
+        step(10) { check(links() == links + 1, "without a selection only the dragged node is linked (${links()})") }
+        // the server has the same graph
+        step(10) {
+            onServer { level -> (level.getBlockEntity(controllerPos) as ControllerBlockEntity).graph.links.size }
+                .thenAccept { check(it == links + 1, "the server has the links ($it)") }
+        }
+        step(5) { screen?.onClose() }
+    }
+
     private const val GADGETS = "com.direwolf20.buildinggadgets2"
 
     /**
@@ -239,13 +323,17 @@ object ClientAutoTest {
         }
         awaitUntil("controller block entity on the client") { mc.level?.getBlockEntity(controllerPos) is ControllerBlockEntity }
         step(10) { screenshot("00_world") }
-        if (mode != "layout") {
+        if (mode != "layout" && mode != "grouplinks") {
             step(5) { checkPreviewOfOtherMods() }
             previewInGadget()
         }
         if (mode == "preview") return step(0) { finish() }
         if (mode == "layout") {
             nodeWithoutPosition()
+            return step(0) { finish() }
+        }
+        if (mode == "grouplinks") {
+            groupLinks()
             return step(0) { finish() }
         }
         // the mod's icon (mod list, CurseForge, Modrinth): the controller as an item, large and transparent

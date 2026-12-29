@@ -33,6 +33,7 @@ of the selected node on the right, the toolbar on top and a status bar at the bo
 | Shift + drag a node | Snap it to the grid |
 | F | Go to the selected node |
 | Ctrl+click | Add a node to the selection, or take it out |
+| Drag from a pin of a selected node | Link the same pin of every selected node |
 | Ctrl+F | Find in the graph: names, blocks, coordinates, values, notes |
 | M | Switch the selected nodes off / on |
 | Home | Reset the view |

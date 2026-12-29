@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.8.0] - 2026-12-30
+
+### Added
+
+- Several nodes are linked with one drag: select them (a box or Ctrl + click) and drag a link from a pin of one of them.
+  The same pin of every selected node is linked to the target, or to the new node when the link is dropped on the empty
+  canvas. The links are shown while dragging, links that exist already are not doubled, nodes without a matching pin are
+  left out, and one Ctrl + Z takes it all back.
+
 ## [1.7.4] - 2026-12-27
 
 ### Fixed

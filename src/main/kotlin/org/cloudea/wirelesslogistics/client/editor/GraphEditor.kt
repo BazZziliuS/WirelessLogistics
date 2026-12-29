@@ -71,6 +71,15 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
     /** Pin a link was dragged from and dropped on the empty canvas, new nodes get connected to it **/
     private var droppedFrom: Pin? = null
 
+    /** The pins of the selected nodes that go along with [droppedFrom], see [groupOf] **/
+    private var droppedGroup: List<Pin> = emptyList()
+
+    /** While a link is dragged from a node of the selection: its pin and the same pins of the other selected nodes **/
+    private var draggedPins: List<Pin> = emptyList()
+
+    /** The pin under the mouse in the last frame: imnodes only tells it after the editor **/
+    private var hoveredPin = -1
+
     /** Where the "add node" menu was opened, new nodes go there **/
     private var menuX = 0f
     private var menuY = 0f
@@ -186,6 +195,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
             ImNodes.popColorStyle()
         }
         drawFlow()
+        drawGroupPreview()
         if (showMiniMap && graph.nodes.isNotEmpty()) ImNodes.miniMap(0.18f, ImNodesMiniMapLocation.BottomRight)
         val editorHovered = ImNodes.isEditorHovered()
         ImGui.popStyleVar()
@@ -204,6 +214,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         handleShortcuts()
         handleContextMenus(editorHovered)
         drawPinTooltip()
+        drawGroupTooltip()
         drawNoteTooltip()
         syncValueEdits()
     }
@@ -346,6 +357,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         ImNodes.clearLinkSelection()
         picked.clear()
         droppedFrom = null
+        draggedPins = emptyList()
         toArrange = null
         dragStart = null
         pressedOnNode = false
@@ -377,6 +389,7 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
         ImNodes.setNodeScreenSpacePos(node.id, x, y)
         if (from != null) {
             connectToNewNode(from, node)
+            droppedGroup.forEach { connectToNewNode(it, node) }
             droppedFrom = null
         }
         pushUpdate()
@@ -784,25 +797,98 @@ class GraphEditor(private val tile: ControllerBlockEntity, private val context: 
     }
 
     private fun handleLinks() {
+        hoveredPin = ImNodes.getHoveredPin()
+        if (ImNodes.isLinkStarted(linkStart)) draggedPins = graph.findByPin(linkStart.get())?.let(::groupOf).orEmpty()
         if (ImNodes.isLinkCreated(linkStart, linkEnd)) {
             val output = graph.findByOutputId(linkStart.get())
             val input = graph.findByInputId(linkEnd.get())
             if (output != null && input != null) {
-                if (graph.links.size >= ServerConfig.maxLinks) {
-                    showMessage(EditorLang.text("limit.links", ServerConfig.maxLinks), error = true)
-                } else {
-                    graph.link(input, output)
-                    pushUpdate()
-                }
+                if (output in draggedPins) connect(draggedPins, input)
+                else if (input in draggedPins) connect(draggedPins, output)
+                else connect(listOf(output), input)
             }
         }
         if (ImNodes.isLinkDropped(linkStart, false)) {
             val pin = graph.findByPin(linkStart.get())
-            if (pin != null) {
+            val target = graph.findByPin(hoveredPin)
+            if (pin != null && target != null && draggedPins.size > 1 && draggedPins.any { canLink(it, target) }) {
+                // the dragged pin has this link already, so imnodes makes no new one: the others may lack it
+                connect(draggedPins, target)
+            } else if (pin != null) {
                 droppedFrom = pin
+                droppedGroup = draggedPins - pin
                 openAddMenu()
             }
         }
+        if (!ImGui.isMouseDown(0)) draggedPins = emptyList()
+    }
+
+    /**
+     * What a link dragged from [pin] connects: only [pin], or when its node is one of several selected ones, the same
+     * pin of each of them. A node without such a pin is left out.
+     */
+    private fun groupOf(pin: Pin): List<Pin> {
+        val selected = selectedNodes
+        if (selected.size < 2 || pin.parent.id !in selected) return listOf(pin)
+        val others = selected.filter { it != pin.parent.id }.mapNotNull(graph::findByNodeId).mapNotNull { node ->
+            val pins = (if (pin.connectorType == Pin.ConnectorType.Output) node.outputs else node.inputs).filter { it.javaClass == pin.javaClass }
+            pins.firstOrNull { it.name == pin.name } ?: pins.singleOrNull()
+        }
+        return listOf(pin) + others
+    }
+
+    /** Whether [pin] and [target] can get a link they do not have yet **/
+    private fun canLink(pin: Pin, target: Pin): Boolean =
+        pin.connectorType != target.connectorType && pin.parent !== target.parent && target.id !in pin.links.values &&
+            pin.validate(target) && target.validate(pin)
+
+    /** Links all of [pins] to [target] as one change **/
+    private fun connect(pins: List<Pin>, target: Pin) {
+        val single = pins.size == 1
+        val missing = if (single) pins else pins.filter { canLink(it, target) }
+        if (missing.isEmpty()) return
+        if (graph.links.size + missing.size > ServerConfig.maxLinks) {
+            showMessage(EditorLang.text("limit.links", ServerConfig.maxLinks), error = true)
+            return
+        }
+        // a value input takes one link: once it has it, it refuses the rest
+        val linked = missing.count { pin ->
+            if (!single && !canLink(pin, target)) return@count false
+            if (pin.connectorType == Pin.ConnectorType.Output) graph.link(target, pin) else graph.link(pin, target)
+            true
+        }
+        pushUpdate()
+        if (linked > 1) showMessage(EditorLang.count("group_link.done", linked))
+    }
+
+    /** The links the other selected nodes would get, while one is dragged. imnodes draws the dragged one itself **/
+    private fun drawGroupPreview() {
+        if (draggedPins.size < 2) return
+        val centers = NodeRenderer.context.pinCenters
+        val target = graph.findByPin(hoveredPin)?.takeIf { pin -> draggedPins.any { canLink(it, pin) } }
+        val end = target?.let { if (centers.containsKey(it.id)) centers.get(it.id) else null }
+        val endX = end?.let { Float.fromBits((it ushr 32).toInt()) } ?: ImGui.getMousePosX()
+        val endY = end?.let { Float.fromBits(it.toInt()) } ?: ImGui.getMousePosY()
+        val draw = ImGui.getWindowDrawList()
+        for (pin in draggedPins.drop(1)) {
+            if (!centers.containsKey(pin.id) || (target != null && !canLink(pin, target))) continue
+            val center = centers.get(pin.id)
+            val x = Float.fromBits((center ushr 32).toInt())
+            val y = Float.fromBits(center.toInt())
+            val offset = 0.25f * kotlin.math.hypot(endX - x, endY - y) * if (pin.connectorType == Pin.ConnectorType.Output) 1f else -1f
+            draw.addBezierCubic(x, y, x + offset, y, endX - offset, endY, endX, endY, Theme.rgba(NodeStyle.pinColor(pin), 0.6f), linkThickness)
+        }
+    }
+
+    /** Beside the mouse: how many links the drag makes **/
+    private fun drawGroupTooltip() {
+        if (draggedPins.size < 2) return
+        val target = graph.findByPin(hoveredPin)
+        val count = if (target == null) draggedPins.size else draggedPins.count { canLink(it, target) }
+        if (count == 0) return
+        ImGui.beginTooltip()
+        ImGui.text(EditorLang.count("group_link", count))
+        ImGui.endTooltip()
     }
 
     private fun handleShortcuts() {
