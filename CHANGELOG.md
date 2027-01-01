@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 A release is published automatically when `mod_version` in `gradle.properties` is raised: its notes are the
 section of that version below.
 
+## [1.8.1] - 2027-01-01
+
+### Fixed
+
+- The game or the server sometimes hung forever while starting with Mekanism: both mods were created at the same moment
+  and waited for each other. Wireless Logistics is now created after the mods it has nodes for.
+
 ## [1.8.0] - 2026-12-30
 
 ### Added

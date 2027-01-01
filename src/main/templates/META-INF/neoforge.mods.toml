@@ -30,19 +30,21 @@ config="${mod_id}.mixins.json"
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+# The mods with nodes of their own are AFTER: the config makes one of each node while the mod is created, and mods are
+# created in parallel. With Mekanism at the same moment the classes of its API waited for each other and the start hung.
 # Chemical (gas, infusion, pigment, slurry) nodes
 [[dependencies.${mod_id}]]
     modId="mekanism"
     type="optional"
     versionRange="[10.7,)"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 # Fission reactor nodes
 [[dependencies.${mod_id}]]
     modId="mekanismgenerators"
     type="optional"
     versionRange="[10.7,)"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 # The animated model of the logistics controller
 [[dependencies.${mod_id}]]
@@ -56,7 +58,7 @@ config="${mod_id}.mixins.json"
     modId="draconicevolution"
     type="optional"
     versionRange="[3.1,)"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 # In-game guide pages
 [[dependencies.${mod_id}]]
@@ -71,28 +73,28 @@ config="${mod_id}.mixins.json"
     modId="ae2"
     type="optional"
     versionRange="[19.2,)"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 # Refined Storage network nodes
 [[dependencies.${mod_id}]]
     modId="refinedstorage"
     type="optional"
     versionRange="[2.0,)"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 # Kinetics and Set Speed nodes
 [[dependencies.${mod_id}]]
     modId="create"
     type="optional"
     versionRange="[6.0,)"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 # Peripheral and computer event node
 [[dependencies.${mod_id}]]
     modId="computercraft"
     type="optional"
     versionRange="[1.120,)"
-    ordering="NONE"
+    ordering="AFTER"
     side="BOTH"
 # Controller status when looking at it
 [[dependencies.${mod_id}]]
